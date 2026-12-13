@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-default: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --primary: #1D4ED8;
+  --primary-hover: #1E40AF;
+}
+
+.dark {
+  --bg-canvas: #0F172A;
+  --bg-surface: #1E293B;
+  --bg-subtle: #334155;
+  --border-default: #334155;
+  --text-primary: #F8FAFC;
+  /* Slate-300/400 blend: #94A3B8 yields 5.44:1 on #1E293B and 6.94:1 on #0F172A (WCAG AA >= 4.5:1) */
+  --text-secondary: #94A3B8;
+  --primary: #3B82F6;
+  --primary-hover: #60A5FA;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+*:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

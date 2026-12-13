@@ -1,0 +1,792 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AcademicMode {
+  K12_SCHOOL
+  COLLEGE_UNIVERSITY
+  HYBRID
+}
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  GRACE_PERIOD
+  SUSPENDED
+  CANCELLED
+}
+
+enum UserStatus {
+  PENDING_SETUP
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+enum TokenPurpose {
+  SET_PASSWORD
+  RESET_PASSWORD
+  LOGIN_OTP
+  TWO_FA_BACKUP
+}
+
+enum PermissionAction {
+  READ
+  CREATE
+  UPDATE
+  DELETE
+  APPROVE
+  EXPORT
+}
+
+enum PermissionScope {
+  ALL
+  CAMPUS
+  DEPARTMENT
+  ASSIGNED
+  SELF
+}
+
+enum SsoProtocol {
+  OIDC
+  SAML
+}
+
+enum DegreeType {
+  K12
+  INTERMEDIATE
+  BS
+  MS
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum AdmissionStatus {
+  DRAFT
+  APPLIED
+  UNDER_REVIEW
+  ADMITTED
+  REJECTED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  PROMOTED
+  TRANSFERRED
+  GRADUATED
+  WITHDRAWN
+}
+
+enum GuardianRelation {
+  FATHER
+  MOTHER
+  GUARDIAN
+}
+
+enum LessonContentType {
+  TEXT
+  VIDEO
+  FILE
+  LINK
+}
+
+enum LatePolicy {
+  NO_LATE
+  PENALTY_PER_DAY
+  ALLOW_WITH_TAG
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  LATE
+  GRADED
+  RESUBMIT_REQUESTED
+}
+
+enum QuestionType {
+  MCQ_SINGLE
+  MCQ_MULTI
+  TRUE_FALSE
+  SHORT_ANSWER
+  LONG_ESSAY
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum PublishResultsMode {
+  IMMEDIATE
+  MANUAL
+}
+
+enum QuizAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+enum LiveProvider {
+  ZOOM
+  GOOGLE_MEET
+  JITSI
+}
+
+enum LiveSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+model Tenant {
+  id             String       @id @default(uuid()) @db.Uuid
+  subscriptionId String       @unique @map("subscription_id") @db.Uuid
+  slug           String       @unique @db.VarChar(60)
+  name           String       @db.VarChar(150)
+  academicMode   AcademicMode @default(K12_SCHOOL) @map("academic_mode")
+  status         TenantStatus @default(ACTIVE)
+  brandingJson   Json         @default("{}") @map("branding_json")
+  settingsJson   Json         @default("{}") @map("settings_json")
+  timezone       String       @default("Asia/Karachi") @db.VarChar(60)
+  defaultLocale  String       @default("en") @map("default_locale") @db.VarChar(5)
+  currency       String       @default("PKR") @db.VarChar(3)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  domains       TenantDomain[]
+  entitlements  TenantEntitlement?
+  users         User[]
+  roles         Role[]
+  ssoProviders  SsoProvider[]
+  auditLogs     AuditLog[]
+  campuses      Campus[]
+  academicYears AcademicYear[]
+  students      Student[]
+
+  @@map("tenants")
+}
+
+model TenantDomain {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  domain     String    @unique @db.VarChar(255)
+  isPrimary  Boolean   @default(false) @map("is_primary")
+  verifiedAt DateTime? @map("verified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("tenant_domains")
+}
+
+model TenantEntitlement {
+  tenantId            String   @id @map("tenant_id") @db.Uuid
+  planCode            String   @map("plan_code") @db.VarChar(40)
+  maxStudents         Int      @map("max_students")
+  maxTeachers         Int      @map("max_teachers")
+  maxStorageBytes     BigInt   @map("max_storage_bytes")
+  enabledModules      Json     @default("[]") @map("enabled_modules")
+  currentStudents     Int      @default(0) @map("current_students")
+  currentTeachers     Int      @default(0) @map("current_teachers")
+  currentStorageBytes BigInt   @default(0) @map("current_storage_bytes")
+  syncedAt            DateTime @default(now()) @map("synced_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_entitlements")
+}
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  email          String?    @db.VarChar(180)
+  phone          String?    @db.VarChar(30)
+  passwordHash   String?    @map("password_hash")
+  fullName       String     @map("full_name") @db.VarChar(150)
+  fullNameUr     String?    @map("full_name_ur") @db.VarChar(150)
+  avatarUrl      String?    @map("avatar_url")
+  locale         String     @default("en") @db.VarChar(5)
+  theme          String     @default("light") @db.VarChar(10)
+  status         UserStatus @default(PENDING_SETUP)
+  twoFaEnabled   Boolean    @default(false) @map("two_fa_enabled")
+  twoFaSecretEnc String?    @map("two_fa_secret_enc")
+  failedAttempts Int        @default(0) @map("failed_attempts")
+  lockedUntil    DateTime?  @map("locked_until")
+  lastLoginAt    DateTime?  @map("last_login_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userRoles UserRole[]
+  sessions  UserSession[]
+  tokens    AuthToken[]
+
+  @@unique([tenantId, email])
+  @@unique([tenantId, phone])
+  @@index([tenantId, status])
+  @@map("users")
+}
+
+model Role {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.VarChar(50)
+  name      String   @db.VarChar(100)
+  isSystem  Boolean  @default(true) @map("is_system")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  userRoles   UserRole[]
+
+  @@unique([tenantId, code])
+  @@map("roles")
+}
+
+model RolePermission {
+  id       String           @id @default(uuid()) @db.Uuid
+  tenantId String           @map("tenant_id") @db.Uuid
+  roleId   String           @map("role_id") @db.Uuid
+  resource String           @db.VarChar(80)
+  action   PermissionAction
+  scope    PermissionScope  @default(ALL)
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, roleId, resource, action])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id           String  @id @default(uuid()) @db.Uuid
+  tenantId     String  @map("tenant_id") @db.Uuid
+  userId       String  @map("user_id") @db.Uuid
+  roleId       String  @map("role_id") @db.Uuid
+  campusId     String? @map("campus_id") @db.Uuid
+  departmentId String? @map("department_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, roleId])
+  @@map("user_roles")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  familyId         String    @map("family_id") @db.Uuid
+  deviceInfo       String?   @map("device_info") @db.VarChar(255)
+  ipAddress        String?   @map("ip_address") @db.VarChar(64)
+  trustedUntil     DateTime? @map("trusted_until")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("user_sessions")
+}
+
+model AuthToken {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  purpose   TokenPurpose
+  tokenHash String       @map("token_hash")
+  expiresAt DateTime     @map("expires_at")
+  usedAt    DateTime?    @map("used_at")
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, purpose])
+  @@map("auth_tokens")
+}
+
+model SsoProvider {
+  id        String      @id @default(uuid()) @db.Uuid
+  tenantId  String      @map("tenant_id") @db.Uuid
+  protocol  SsoProtocol
+  name      String      @db.VarChar(100)
+  clientId  String      @map("client_id") @db.VarChar(255)
+  configEnc String      @map("config_enc")
+  enabled   Boolean     @default(false)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("sso_providers")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role") @db.VarChar(50)
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(80)
+  entityId    String?  @map("entity_id") @db.VarChar(120)
+  beforeJson  Json?    @map("before_json")
+  afterJson   Json?    @map("after_json")
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+// === Milestone 2: Academic Structure & SIS ===
+
+model Campus {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String   @db.VarChar(120)
+  code      String   @db.VarChar(20)
+  address   String?  @db.VarChar(250)
+  isMain    Boolean  @default(false) @map("is_main")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  departments Department[]
+  enrollments Enrollment[]
+
+  @@unique([tenantId, code])
+  @@map("campuses")
+}
+
+model Department {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  campusId String @map("campus_id") @db.Uuid
+  name     String @db.VarChar(120)
+  code     String @db.VarChar(20)
+
+  campus   Campus    @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  programs Program[]
+  subjects Subject[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, campusId])
+  @@map("departments")
+}
+
+model Program {
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  departmentId   String     @map("department_id") @db.Uuid
+  name           String     @db.VarChar(120)
+  degreeType     DegreeType @default(K12) @map("degree_type")
+  totalSemesters Int        @default(1) @map("total_semesters")
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  classes    Class[]
+
+  @@index([tenantId, departmentId])
+  @@map("programs")
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String   @db.VarChar(40)
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  isActive  Boolean  @default(false) @map("is_active")
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  terms       Term[]
+  enrollments Enrollment[]
+
+  @@unique([tenantId, name])
+  @@map("academic_years")
+}
+
+model Term {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  name           String   @db.VarChar(60)
+  startDate      DateTime @map("start_date") @db.Date
+  endDate        DateTime @map("end_date") @db.Date
+  isActive       Boolean  @default(false) @map("is_active")
+
+  academicYear    AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  courseOfferings CourseOffering[]
+
+  @@index([tenantId, academicYearId])
+  @@map("terms")
+}
+
+model Class {
+  id         String  @id @default(uuid()) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  programId  String? @map("program_id") @db.Uuid
+  name       String  @db.VarChar(80)
+  levelOrder Int     @default(1) @map("level_order")
+
+  program     Program?     @relation(fields: [programId], references: [id], onDelete: SetNull)
+  sections    Section[]
+  enrollments Enrollment[]
+
+  @@index([tenantId, levelOrder])
+  @@map("classes")
+}
+
+model Section {
+  id                  String  @id @default(uuid()) @db.Uuid
+  tenantId            String  @map("tenant_id") @db.Uuid
+  classId             String  @map("class_id") @db.Uuid
+  name                String  @db.VarChar(40)
+  capacity            Int     @default(35)
+  homeroomTeacherName String? @map("homeroom_teacher_name") @db.VarChar(120)
+
+  class           Class            @relation(fields: [classId], references: [id], onDelete: Cascade)
+  enrollments     Enrollment[]
+  courseOfferings CourseOffering[]
+
+  @@unique([tenantId, classId, name])
+  @@map("sections")
+}
+
+model Subject {
+  id           String  @id @default(uuid()) @db.Uuid
+  tenantId     String  @map("tenant_id") @db.Uuid
+  departmentId String? @map("department_id") @db.Uuid
+  code         String  @db.VarChar(30)
+  name         String  @db.VarChar(120)
+  nameUr       String? @map("name_ur") @db.VarChar(120)
+  creditHours  Decimal @default(3.0) @map("credit_hours") @db.Decimal(4, 1)
+  isElective   Boolean @default(false) @map("is_elective")
+
+  department      Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  courseOfferings CourseOffering[]
+
+  @@unique([tenantId, code])
+  @@map("subjects")
+}
+
+model CourseOffering {
+  id          String  @id @default(uuid()) @db.Uuid
+  tenantId    String  @map("tenant_id") @db.Uuid
+  termId      String  @map("term_id") @db.Uuid
+  sectionId   String  @map("section_id") @db.Uuid
+  subjectId   String  @map("subject_id") @db.Uuid
+  teacherId   String? @map("teacher_id") @db.Uuid
+  teacherName String? @map("teacher_name") @db.VarChar(120)
+
+  term           Term            @relation(fields: [termId], references: [id], onDelete: Cascade)
+  section        Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject        Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  timetableSlots TimetableSlot[]
+  modules        CourseModule[]
+  assignments    Assignment[]
+  quizzes        Quiz[]
+  liveSessions   LiveSession[]
+
+  @@unique([tenantId, termId, sectionId, subjectId])
+  @@map("course_offerings")
+}
+
+model TimetableSlot {
+  id               String @id @default(uuid()) @db.Uuid
+  tenantId         String @map("tenant_id") @db.Uuid
+  courseOfferingId String @map("course_offering_id") @db.Uuid
+  dayOfWeek        Int    @map("day_of_week")
+  startTime        String @map("start_time") @db.VarChar(5)
+  endTime          String @map("end_time") @db.VarChar(5)
+  roomName         String @map("room_name") @db.VarChar(60)
+
+  courseOffering CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, dayOfWeek, startTime])
+  @@map("timetable_slots")
+}
+
+model Student {
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  admissionNo     String          @map("admission_no") @db.VarChar(40)
+  rollNo          String?         @map("roll_no") @db.VarChar(40)
+  fullName        String          @map("full_name") @db.VarChar(150)
+  fullNameUr      String?         @map("full_name_ur") @db.VarChar(150)
+  dob             DateTime        @db.Date
+  gender          Gender
+  bformCnic       String?         @map("bform_cnic") @db.VarChar(30)
+  bloodGroup      String?         @map("blood_group") @db.VarChar(10)
+  admissionStatus AdmissionStatus @default(ADMITTED) @map("admission_status")
+  admissionDate   DateTime        @map("admission_date") @db.Date
+  documentsJson   Json            @default("[]") @map("documents_json")
+  qrCodeToken     String          @map("qr_code_token") @db.VarChar(80)
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  studentGuardians StudentGuardian[]
+  enrollments      Enrollment[]
+
+  @@unique([tenantId, admissionNo])
+  @@index([tenantId, admissionStatus])
+  @@map("students")
+}
+
+model Guardian {
+  id         String  @id @default(uuid()) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  fullName   String  @map("full_name") @db.VarChar(150)
+  phone      String  @db.VarChar(25)
+  email      String? @db.VarChar(180)
+  cnic       String? @db.VarChar(30)
+  occupation String? @db.VarChar(100)
+
+  studentGuardians StudentGuardian[]
+
+  @@index([tenantId, phone])
+  @@map("guardians")
+}
+
+model StudentGuardian {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  studentId        String           @map("student_id") @db.Uuid
+  guardianId       String           @map("guardian_id") @db.Uuid
+  relation         GuardianRelation
+  isPrimaryContact Boolean          @default(false) @map("is_primary_contact")
+
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, studentId, guardianId])
+  @@map("student_guardians")
+}
+
+model Enrollment {
+  id             String           @id @default(uuid()) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  academicYearId String           @map("academic_year_id") @db.Uuid
+  campusId       String           @map("campus_id") @db.Uuid
+  classId        String           @map("class_id") @db.Uuid
+  sectionId      String           @map("section_id") @db.Uuid
+  status         EnrollmentStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  campus       Campus       @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  class        Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  section      Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, academicYearId, sectionId])
+  @@map("enrollments")
+}
+
+// === Milestone 3: Courses, Assignments, Quizzes & Live Classes ===
+
+model CourseModule {
+  id               String  @id @default(uuid()) @db.Uuid
+  tenantId         String  @map("tenant_id") @db.Uuid
+  courseOfferingId String  @map("course_offering_id") @db.Uuid
+  title            String  @db.VarChar(150)
+  sortOrder        Int     @default(0) @map("sort_order")
+  isPublished      Boolean @default(false) @map("is_published")
+
+  courseOffering CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+  lessons        Lesson[]
+
+  @@index([tenantId, courseOfferingId, sortOrder])
+  @@map("course_modules")
+}
+
+model Lesson {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  moduleId      String            @map("module_id") @db.Uuid
+  title         String            @db.VarChar(150)
+  contentType   LessonContentType @map("content_type")
+  bodyHtml      String?           @map("body_html")
+  mediaUrl      String?           @map("media_url")
+  fileSizeBytes BigInt            @default(0) @map("file_size_bytes")
+  durationSec   Int               @default(0) @map("duration_sec")
+  sortOrder     Int               @default(0) @map("sort_order")
+  isPublished   Boolean           @default(false) @map("is_published")
+
+  module   CourseModule     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  progress LessonProgress[]
+
+  @@index([tenantId, moduleId, sortOrder])
+  @@map("lessons")
+}
+
+model LessonProgress {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  lessonId    String   @map("lesson_id") @db.Uuid
+  studentId   String   @map("student_id") @db.Uuid
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, lessonId, studentId])
+  @@map("lesson_progress")
+}
+
+model Assignment {
+  id               String     @id @default(uuid()) @db.Uuid
+  tenantId         String     @map("tenant_id") @db.Uuid
+  courseOfferingId String     @map("course_offering_id") @db.Uuid
+  title            String     @db.VarChar(150)
+  instructionsHtml String     @map("instructions_html")
+  maxScore         Decimal    @default(100) @map("max_score") @db.Decimal(6, 2)
+  weightPercent    Decimal    @default(20) @map("weight_percent") @db.Decimal(5, 2)
+  dueAt            DateTime   @map("due_at")
+  cutoffAt         DateTime?  @map("cutoff_at")
+  latePolicy       LatePolicy @default(ALLOW_WITH_TAG) @map("late_policy")
+  latePenaltyPct   Decimal    @default(0) @map("late_penalty_pct") @db.Decimal(5, 2)
+  allowResubmit    Boolean    @default(true) @map("allow_resubmit")
+  rubricJson       Json       @default("[]") @map("rubric_json")
+  isPublished      Boolean    @default(true) @map("is_published")
+
+  courseOffering CourseOffering         @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+  submissions    AssignmentSubmission[]
+
+  @@index([tenantId, courseOfferingId, dueAt])
+  @@map("assignments")
+}
+
+model AssignmentSubmission {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  assignmentId     String           @map("assignment_id") @db.Uuid
+  studentId        String           @map("student_id") @db.Uuid
+  attemptNo        Int              @default(1) @map("attempt_no")
+  textBody         String?          @map("text_body")
+  filesJson        Json             @default("[]") @map("files_json")
+  submittedAt      DateTime         @default(now()) @map("submitted_at")
+  isLate           Boolean          @default(false) @map("is_late")
+  score            Decimal?         @db.Decimal(6, 2)
+  feedbackHtml     String?          @map("feedback_html")
+  rubricScoresJson Json?            @map("rubric_scores_json")
+  gradedBy         String?          @map("graded_by") @db.Uuid
+  gradedAt         DateTime?        @map("graded_at")
+  status           SubmissionStatus @default(SUBMITTED)
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, assignmentId, studentId])
+  @@map("assignment_submissions")
+}
+
+model QuestionBankItem {
+  id                String             @id @default(uuid()) @db.Uuid
+  tenantId          String             @map("tenant_id") @db.Uuid
+  subjectId         String             @map("subject_id") @db.Uuid
+  createdBy         String             @map("created_by") @db.Uuid
+  questionType      QuestionType       @map("question_type")
+  difficulty        QuestionDifficulty @default(MEDIUM)
+  promptHtml        String             @map("prompt_html")
+  optionsJson       Json               @default("[]") @map("options_json")
+  correctAnswerJson Json?              @map("correct_answer_json")
+  defaultMarks      Decimal            @default(1) @map("default_marks") @db.Decimal(6, 2)
+  tags              Json               @default("[]")
+
+  quizQuestions QuizQuestion[]
+
+  @@index([tenantId, subjectId])
+  @@map("question_bank")
+}
+
+model Quiz {
+  id                 String             @id @default(uuid()) @db.Uuid
+  tenantId           String             @map("tenant_id") @db.Uuid
+  courseOfferingId   String             @map("course_offering_id") @db.Uuid
+  title              String             @db.VarChar(150)
+  durationMinutes    Int                @default(30) @map("duration_minutes")
+  startsAt           DateTime           @map("starts_at")
+  endsAt             DateTime           @map("ends_at")
+  maxAttempts        Int                @default(1) @map("max_attempts")
+  shuffleQuestions   Boolean            @default(false) @map("shuffle_questions")
+  negativeMarkingPct Decimal            @default(0) @map("negative_marking_pct") @db.Decimal(5, 2)
+  publishResultsMode PublishResultsMode @default(MANUAL) @map("publish_results_mode")
+  totalMarks         Decimal            @default(0) @map("total_marks") @db.Decimal(6, 2)
+
+  courseOffering CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+  questions      QuizQuestion[]
+  attempts       QuizAttempt[]
+
+  @@index([tenantId, courseOfferingId])
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id         String  @id @default(uuid()) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  quizId     String  @map("quiz_id") @db.Uuid
+  questionId String  @map("question_id") @db.Uuid
+  marks      Decimal @db.Decimal(6, 2)
+  sortOrder  Int     @default(0) @map("sort_order")
+
+  quiz     Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  question QuestionBankItem @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, quizId, sortOrder])
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id          String            @id @default(uuid()) @db.Uuid
+  tenantId    String            @map("tenant_id") @db.Uuid
+  quizId      String            @map("quiz_id") @db.Uuid
+  studentId   String            @map("student_id") @db.Uuid
+  startedAt   DateTime          @default(now()) @map("started_at")
+  submittedAt DateTime?         @map("submitted_at")
+  answersJson Json              @default("{}") @map("answers_json")
+  autoScore   Decimal           @default(0) @map("auto_score") @db.Decimal(6, 2)
+  manualScore Decimal           @default(0) @map("manual_score") @db.Decimal(6, 2)
+  totalScore  Decimal           @default(0) @map("total_score") @db.Decimal(6, 2)
+  tabSwitches Int               @default(0) @map("tab_switches")
+  status      QuizAttemptStatus @default(IN_PROGRESS)
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, quizId, studentId])
+  @@map("quiz_attempts")
+}
+
+model LiveSession {
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  courseOfferingId String            @map("course_offering_id") @db.Uuid
+  title            String            @db.VarChar(150)
+  provider         LiveProvider      @default(JITSI)
+  joinUrl          String            @map("join_url")
+  hostUrlEnc       String?           @map("host_url_enc")
+  startsAt         DateTime          @map("starts_at")
+  durationMin      Int               @default(45) @map("duration_min")
+  recordingUrl     String?           @map("recording_url")
+  status           LiveSessionStatus @default(SCHEDULED)
+  attendeeIdsJson  Json              @default("[]") @map("attendee_ids_json")
+
+  courseOffering CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, courseOfferingId, startsAt])
+  @@map("live_sessions")
+}
