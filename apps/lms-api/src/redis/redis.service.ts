@@ -63,6 +63,23 @@ export class RedisService implements OnModuleDestroy {
     await this.client.del(key);
   }
 
+  /**
+   * Atomically increments a counter key with a TTL window in seconds.
+   */
+  async incrWithExpiry(key: string, ttlSeconds: number): Promise<number> {
+    if (!this.client) {
+      const existing = await this.get(key);
+      const next = (existing ? Number.parseInt(existing, 10) : 0) + 1;
+      await this.setEx(key, ttlSeconds, String(next));
+      return next;
+    }
+    const count = await this.client.incr(key);
+    if (count === 1) {
+      await this.client.expire(key, ttlSeconds);
+    }
+    return count;
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.client) {
       await this.client.quit();

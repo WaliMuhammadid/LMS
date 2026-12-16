@@ -1,4 +1,4 @@
-import { Worker } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { signHmacPayload } from '@lms/shared/server';
 
@@ -49,6 +49,48 @@ function startWorkers() {
     { connection },
   );
 
+  const attendanceAlertsWorker = new Worker<{
+    tenantId: string;
+    studentName: string;
+    guardianName: string;
+    guardianPhone: string;
+    date: string;
+  }>(
+    'lms-attendance-alerts',
+    async (job) => {
+      console.log(
+        `[AttendanceAlertWorker] Notifying ${job.data.guardianName} (${job.data.guardianPhone}) about ${job.data.studentName} absence on ${job.data.date}`,
+      );
+    },
+    { connection },
+  );
+
+  const notificationsDlq = new Queue('lms-notifications-dlq', { connection });
+
+  const notificationsWorker = new Worker<{
+    tenantId: string;
+    notificationId: string;
+    channel: string;
+    recipient: string;
+    title: string;
+    body: string;
+  }>(
+    'lms-notifications-dispatch',
+    async (job) => {
+      // Sandbox multi-channel dispatch (In-App, Email, SMS, WhatsApp, Push) with placeholder credentials.
+      console.log(
+        `[NotificationWorker] [${job.data.channel}] -> ${job.data.recipient}: ${job.data.title}`,
+      );
+    },
+    { connection },
+  );
+
+  notificationsWorker.on('failed', async (job, err) => {
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 3)) {
+      await notificationsDlq.add('dead-letter', { ...job.data, error: err.message });
+    }
+  });
+
   const webhookWorker = new Worker<UsageWebhookPayload>(
     'lms-website-webhooks',
     async (job) => {
@@ -66,7 +108,14 @@ function startWorkers() {
   );
 
   const shutdown = async () => {
-    await Promise.all([emailWorker.close(), webhookWorker.close(), connection.quit()]);
+    await Promise.all([
+      emailWorker.close(),
+      attendanceAlertsWorker.close(),
+      notificationsWorker.close(),
+      notificationsDlq.close(),
+      webhookWorker.close(),
+      connection.quit(),
+    ]);
     process.exit(0);
   };
 

@@ -33,4 +33,4 @@ The two systems run as separate applications with **separate databases** linked 
 | 10 | Subscription & Billing Design | [10-subscription-and-billing-design.md](./10-subscription-and-billing-design.md) | Plans, quotas, PayFast/JazzCash/EasyPaisa/Challan + Stripe adapter, lifecycle |
 | 11 | Implementation Roadmap | [11-implementation-roadmap.md](./11-implementation-roadmap.md) | Build order (LMS first, Website second), milestones, Stitch approval gates |
 | 12 | Testing Strategy | [12-testing-strategy.md](./12-testing-strategy.md) | Unit, integration, contract, RLS isolation, RTL, a11y, E2E, load testing |
-| 13 | Deployment & DevOps Plan | [13-deployment-and-devops-plan.md](./13-deployment-and-devops-plan.md) | Docker containers (Railway/DO) + Managed Postgres/Redis + R2 + Cloudflare, lean cost estimate, CI/CD |
+| 13 | Deployment & DevOps Plan | [13-deployment-and-devops-plan.md](./13-deployment-and-devops-plan.md) | Managed Node.js PaaS hosting (Railway/DO) + Managed Postgres/Redis + R2 + Cloudflare, lean cost estimate, CI/CD |

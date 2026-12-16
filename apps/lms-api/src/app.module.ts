@@ -30,6 +30,17 @@ import { QuizzesController } from './modules/quizzes/quizzes.controller';
 import { QuizzesService } from './modules/quizzes/quizzes.service';
 import { LiveClassesController } from './modules/live-classes/live-classes.controller';
 import { LiveClassesService } from './modules/live-classes/live-classes.service';
+import { GradebookController } from './modules/gradebook/gradebook.controller';
+import { GradebookService } from './modules/gradebook/gradebook.service';
+import { AttendanceController } from './modules/attendance/attendance.controller';
+import { AttendanceService } from './modules/attendance/attendance.service';
+import { CalendarController } from './modules/calendar/calendar.controller';
+import { CalendarService } from './modules/calendar/calendar.service';
+import { FeesController } from './modules/fees/fees.controller';
+import { FeesService } from './modules/fees/fees.service';
+import { CommunicationController } from './modules/communication/communication.controller';
+import { CommunicationService } from './modules/communication/communication.service';
+import { NotificationsService } from './modules/communication/notifications.service';
 import { StorageController } from './modules/storage/storage.controller';
 import { StorageService } from './modules/storage/storage.service';
 import { TenantController } from './modules/tenant/tenant.controller';
@@ -54,6 +65,11 @@ import { RedisService } from './redis/redis.service';
     AssignmentsController,
     QuizzesController,
     LiveClassesController,
+    GradebookController,
+    AttendanceController,
+    CalendarController,
+    FeesController,
+    CommunicationController,
   ],
   providers: [
     PrismaService,
@@ -72,6 +88,12 @@ import { RedisService } from './redis/redis.service';
     AssignmentsService,
     QuizzesService,
     LiveClassesService,
+    GradebookService,
+    AttendanceService,
+    CalendarService,
+    FeesService,
+    CommunicationService,
+    NotificationsService,
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RbacGuard },

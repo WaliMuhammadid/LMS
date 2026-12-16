@@ -43,11 +43,11 @@ export function Sidebar({
     { href: '/academics', label: dict.nav.academics, icon: GraduationCap },
     { href: '/students', label: dict.nav.students, icon: Users },
     { href: '/courses', label: dict.nav.courses, icon: BookOpen },
-    { href: '/attendance', label: dict.nav.attendance, icon: CheckSquare, disabled: true },
-    { href: '/gradebook', label: dict.nav.gradebook, icon: Star, disabled: true },
-    { href: '/fees', label: dict.nav.fees, icon: CreditCard, disabled: true },
-    { href: '/communication', label: dict.nav.communication, icon: MessageSquare, disabled: true },
-    { href: '/calendar', label: dict.nav.calendar, icon: Calendar, disabled: true },
+    { href: '/attendance', label: dict.nav.attendance, icon: CheckSquare },
+    { href: '/gradebook', label: dict.nav.gradebook, icon: Star },
+    { href: '/fees', label: dict.nav.fees, icon: CreditCard },
+    { href: '/communication', label: dict.nav.communication, icon: MessageSquare },
+    { href: '/calendar', label: dict.nav.calendar, icon: Calendar },
     { href: '/reports', label: dict.nav.reports, icon: BarChart3, disabled: true },
     { href: '/settings/branding', label: dict.nav.settings, icon: Settings },
   ];
@@ -83,6 +83,11 @@ export function Sidebar({
               (item.href === '/academics' && pathname.startsWith('/academics')) ||
               (item.href === '/students' && pathname.startsWith('/students')) ||
               (item.href === '/courses' && pathname.startsWith('/courses')) ||
+              (item.href === '/gradebook' && pathname.startsWith('/gradebook')) ||
+              (item.href === '/attendance' && pathname.startsWith('/attendance')) ||
+              (item.href === '/calendar' && pathname.startsWith('/calendar')) ||
+              (item.href === '/fees' && pathname.startsWith('/fees')) ||
+              (item.href === '/communication' && pathname.startsWith('/communication')) ||
               (item.href.startsWith('/settings') && pathname.startsWith('/settings'));
 
             if (item.disabled) {

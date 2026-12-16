@@ -2,20 +2,20 @@
 
 ## 1. System Architecture Overview
 
-The platform follows a **Two-System Decoupled SaaS Architecture** deployed on **Managed Cloud Containers** (Docker on Railway / DigitalOcean App Platform) with strict database and authentication separation:
+The platform follows a **Two-System Decoupled SaaS Architecture** deployed on **Managed Cloud Node.js Services** (Railway / DigitalOcean App Platform) with strict database and authentication separation:
 
 ```mermaid
 flowchart LR
     subgraph PublicWeb["System 2: Marketing & Subscription Website"]
-        WUI["Docker: marketing-web\nNext.js (lmsplatform.com)"]
+        WUI["Node.js Service: marketing-web\nNext.js (lmsplatform.com)"]
         WDB[("Managed PostgreSQL\nbilling_db")]
         WUI --- WDB
     end
 
     subgraph LMSApp["System 1: Multi-Tenant LMS Application"]
-        LUI["Docker: lms-web\nNext.js (*.lmsplatform.com / custom)"]
-        LAPI["Docker: lms-api\nNestJS Core API + WebSockets"]
-        LWRK["Docker: lms-worker\nBullMQ Workers (PDF, Alerts, Imports)"]
+        LUI["Node.js Service: lms-web\nNext.js (*.lmsplatform.com / custom)"]
+        LAPI["Node.js Service: lms-api\nNestJS Core API + WebSockets"]
+        LWRK["Node.js Worker: lms-worker\nBullMQ Workers (PDF, Alerts, Imports)"]
         LDB[("Managed PostgreSQL\nlms_db + RLS")]
         REDIS[("Managed Redis\n(Cache, Queues, Sessions)")]
         R2[("Cloudflare R2 / S3\n(Files, Videos, Receipts)")]
@@ -53,7 +53,7 @@ flowchart LR
 | **Object Storage** | **Cloudflare R2 (S3-compatible)** | Zero egress fees (critical for video lessons, student submissions, PDF transcripts, and bank challan images), presigned URL uploads/downloads. |
 | **Search & Export** | **PostgreSQL FTS + Puppeteer/Playwright-PDF & ExcelJS** | Zero extra search infra needed up to 500 institutions; crisp Unicode/Urdu Nastaliq PDF generation via Chromium headless rendering inside `lms-worker` + streaming Excel exports. |
 | **Auth & Security** | **Argon2id + JWT (short-lived) + Refresh Rotation + TOTP (`otplib`) + OIDC/SAML-ready** | Industry-best password hashing, multi-device session revocation, 2FA, and enterprise SSO pluggability. |
-| **Observability (Lean)** | **Sentry + Pino Structured JSON Logs + Uptime Checks** | Low-cost error tracking across all 4 Docker containers, searchable stdout logs in PaaS console, and uptime alerts without heavy APM bills. |
+| **Observability (Lean)** | **Sentry + Pino Structured JSON Logs + Uptime Checks** | Low-cost error tracking across all 4 cloud services, searchable stdout logs in PaaS console, and uptime alerts without heavy APM bills. |
 
 ---
 
@@ -75,13 +75,13 @@ flowchart LR
 
 ---
 
-## 4. Two-System Hosting Topology (Managed Cloud Containers — Lean SaaS)
+## 4. Two-System Hosting Topology (Managed Cloud Services — Lean SaaS)
 
-All four application services run as **Docker containers** on **Railway** or **DigitalOcean App Platform** (zero Vercel/Neon serverless lock-in, predictable startup pricing, and private networking between containers and databases):
-- **`lms-web` (Docker / Next.js Standalone):** Serves wildcard `*.lmsplatform.com` and verified custom domains (`lms.school.edu.pk`).
-- **`lms-api` (Docker / NestJS):** Serves REST API (`/api/v1`, `/internal/v1`) and persistent Socket.io WebSockets.
-- **`lms-worker` (Docker / BullMQ + Chromium):** Processes background queues (PDF report cards/challans, CSV bulk imports, Email/SMS/WhatsApp dispatch, daily DB-to-R2 backup snapshots).
-- **`marketing-web` (Docker / Next.js Standalone):** Serves System 2 (`lmsplatform.com`) — public marketing, checkout, Customer Billing Portal, and SaaS Super-Admin Console.
+All four application services run as managed **Node.js services** on **Railway** or **DigitalOcean App Platform** (predictable startup pricing and private networking between services and databases):
+- **`lms-web` (Next.js Standalone):** Serves wildcard `*.lmsplatform.com` and verified custom domains (`lms.school.edu.pk`).
+- **`lms-api` (NestJS):** Serves REST API (`/api/v1`, `/internal/v1`) and persistent Socket.io WebSockets.
+- **`lms-worker` (BullMQ Worker):** Processes background queues (PDF report cards/challans, CSV bulk imports, Email/SMS/WhatsApp dispatch, daily DB-to-R2 backup snapshots).
+- **`marketing-web` (Next.js Standalone):** Serves System 2 (`lmsplatform.com`) — public marketing, checkout, Customer Billing Portal, and SaaS Super-Admin Console.
 - **Managed PostgreSQL & Redis:** Two isolated Managed PostgreSQL databases (`lms_db` and `billing_db`) + Managed Redis in the same cloud region for sub-2ms private-network latency.
 - **Cloudflare (Free/Pro):** DNS, Wildcard SSL (`*.lmsplatform.com`), Custom Hostnames (Cloudflare for SaaS for custom school domains), basic WAF/rate-limiting, CDN, and **Cloudflare R2** object storage.
 

@@ -1,20 +1,20 @@
-# 13 — Deployment & DevOps Plan (Managed Cloud Containers — Lean SaaS)
+# 13 — Deployment & DevOps Plan (Managed Cloud Services — Lean SaaS)
 
 ## 1. Infrastructure Topology
 
-All four applications (`lms-web`, `lms-api`, `lms-worker`, `marketing-web`) are packaged as lightweight **Docker containers** (multi-stage Node 22 Alpine builds) and deployed on **Managed Cloud Containers** (**Railway** or **DigitalOcean App Platform**) alongside Managed PostgreSQL, Managed Redis, Cloudflare R2, and Cloudflare DNS/WAF.
+All four applications (`lms-web`, `lms-api`, `lms-worker`, `marketing-web`) run as managed **Node.js 22 LTS services** on **Railway** or **DigitalOcean App Platform** alongside Managed PostgreSQL, Managed Redis, Cloudflare R2, and Cloudflare DNS/WAF.
 
 ```mermaid
 flowchart TB
     CF["Cloudflare (Free / Pro)\nDNS + Wildcard SSL + Basic WAF + Rate Limit"]
-    CF --> WEB["Docker Container: marketing-web\nNext.js (lmsplatform.com)"]
-    CF --> LMSWEB["Docker Container: lms-web\nNext.js (*.lmsplatform.com + Custom CNAMEs)"]
+    CF --> WEB["Cloud Service: marketing-web\nNext.js (lmsplatform.com)"]
+    CF --> LMSWEB["Cloud Service: lms-web\nNext.js (*.lmsplatform.com + Custom CNAMEs)"]
 
     WEB --> BDB[("Managed PostgreSQL\nbilling_db")]
     WEB -- "Internal Private Network\n(HMAC Signed Provisioning)" --> API
 
-    LMSWEB --> API["Docker Container: lms-api\nNestJS REST + WebSockets"]
-    API --> WRK["Docker Container: lms-worker\nBullMQ Jobs, PDFs & Daily Backups"]
+    LMSWEB --> API["Cloud Service: lms-api\nNestJS REST + WebSockets"]
+    API --> WRK["Cloud Service: lms-worker\nBullMQ Jobs, PDFs & Daily Backups"]
 
     API --> LDB[("Managed PostgreSQL\nlms_db + RLS")]
     WRK --> LDB
@@ -31,15 +31,15 @@ flowchart TB
 
 | Environment | Purpose | Branch | Infrastructure |
 |---|---|---|---|
-| **Local Dev** | Developer machines (`docker-compose.yml` for Postgres, Redis, MinIO) | `feature/*` | Local Docker containers |
+| **Local Dev** | Developer machines (local PostgreSQL 16, Redis 7, R2/MinIO) | `feature/*` | Local Node.js processes |
 | **Staging** | Pre-release QA, Stitch UI validation, PayFast/JazzCash/EasyPaisa sandbox tests | `develop` | Low-cost PaaS Staging environment (`lms_stg`, `billing_stg`) |
-| **Production** | Live customer institutions & public SaaS website | `main` (tagged) | Managed Container PaaS (`lms_prod`, `billing_prod`) |
+| **Production** | Live customer institutions & public SaaS website | `main` (tagged) | Managed Cloud PaaS (`lms_prod`, `billing_prod`) |
 
 ---
 
 ## 3. Wildcard Subdomains & Custom School Domains
 
-1. **Wildcard Routing (`*.lmsplatform.com`):** Cloudflare proxies `*.lmsplatform.com` to the `lms-web` container service. Next.js `middleware.ts` reads the `Host` header, resolves the tenant slug via Redis/API, and renders tenant branding.
+1. **Wildcard Routing (`*.lmsplatform.com`):** Cloudflare proxies `*.lmsplatform.com` to the `lms-web` service. Next.js `middleware.ts` reads the `Host` header, resolves the tenant slug via Redis/API, and renders tenant branding.
 2. **Custom School Domains (`lms.school.edu.pk`):**
    - Institution Admin adds their domain in `/settings/branding` -> LMS displays a CNAME target (`cname.lmsplatform.com`) and verifies DNS TXT/CNAME propagation.
    - **Lean Option:** Cloudflare for SaaS (Custom Hostnames — first 100 custom hostnames **free** on Cloudflare) or PaaS custom domain API automatically provisions Let's Encrypt TLS and routes traffic to `lms-web`.
@@ -49,13 +49,12 @@ flowchart TB
 ## 4. CI/CD Pipeline (GitHub Actions)
 
 1. **On Pull Request:**
-   - Run `eslint`, `tsc --noEmit`, Vitest unit & integration tests (with Docker Postgres + Redis service containers), and Contract Tests.
-   - Build Docker images (`docker build`) to verify containerization succeeds before merge.
+   - Run `tsc --noEmit`, Vitest unit & UI tests, production workspace builds (`npm run build`), and Contract Tests.
 2. **On Merge to `develop` (Staging):**
-   - Push Docker images to GHCR / PaaS registry, run `prisma migrate deploy`, deploy Staging containers, run Playwright E2E + a11y + EN/UR RTL suite.
+   - Deploy Staging Node.js builds via PaaS CLI/GitHub integration, run `prisma migrate deploy`, and execute smoke + Playwright E2E + a11y + EN/UR RTL suite.
 3. **On Production Release (`main`):**
    - Run backward-compatible DB migrations (`prisma migrate deploy` using expand-and-contract pattern).
-   - Rolling container deploy for `lms-api`, `lms-worker`, `lms-web`, and `marketing-web` with `/health/ready` checks.
+   - Rolling service deploy for `lms-api`, `lms-worker`, `lms-web`, and `marketing-web` with `/health/ready` checks.
    - Automated post-deploy smoke test (tenant login, healthcheck, provisioning endpoint ping).
 
 ---
@@ -69,7 +68,7 @@ flowchart TB
   - **Uptime & Alerts:** Free/low-cost **BetterStack / UptimeRobot** monitoring `/health/ready` every 1–5 min, sending alerts to Slack/Email/Telegram.
 - **Backups & Rollbacks:**
   - Managed PostgreSQL automated daily backups + `lms-worker` daily encrypted `pg_dump` to Cloudflare R2.
-  - Instant rollback to previous Docker image digest in PaaS dashboard.
+  - Instant rollback to previous deployment release in PaaS dashboard.
 
 ---
 
@@ -79,7 +78,7 @@ flowchart TB
 
 | Component | Recommended Lean Provider / Spec | Est. Monthly Cost (USD) |
 |---|---|---|
-| **4 Docker Containers (`lms-web`, `lms-api`, `lms-worker`, `marketing-web`)** | Railway Pro / DigitalOcean App Platform (512MB–1GB RAM each) | **$35 – $65** |
+| **4 Cloud Services (`lms-web`, `lms-api`, `lms-worker`, `marketing-web`)** | Railway Pro / DigitalOcean App Platform (512MB–1GB RAM each) | **$35 – $65** |
 | **Managed PostgreSQL (`lms_db` + `billing_db`)** | DigitalOcean Managed Postgres / Railway Postgres (1GB–2GB RAM, automated backups) | **$20 – $40** |
 | **Managed Redis** | Railway Redis / DigitalOcean Managed Redis (256MB–1GB) | **$5 – $15** |
 | **DNS, Wildcard SSL, Custom Hostnames & WAF** | Cloudflare Free (100 Custom Hostnames free) or Pro ($20/mo optional) | **$0 – $20** |
@@ -99,5 +98,5 @@ Once recurring revenue crosses growth milestones (e.g., 50+ paying institutions 
 - **APM & Distributed Tracing:** Add OpenTelemetry + **Datadog** or **Grafana Cloud** for deep latency profiling and DB query flamegraphs.
 - **On-Call Incident Management:** Add **PagerDuty** / Opsgenie escalation schedules.
 - **Database Scaling:** Upgrade to High-Availability (HA) primary + standby Postgres with continuous **PITR** and a dedicated **read-replica** for analytics/PDF reporting.
-- **High-Throughput Container Orchestration:** Migrate Docker workloads to AWS ECS Fargate or Kubernetes (EKS/GKE) with auto-scaling groups if container density exceeds PaaS efficiency.
+- **High-Throughput Runtime Scaling:** Scale horizontal stateless `lms-api` and `lms-worker` replicas behind load balancers on AWS ECS or cloud autoscaling clusters.
 - **Live Classes Upgrade:** Integrate paid **Zoom Video SDK** for embedded white-label classrooms if customers demand in-browser Zoom over OAuth/Jitsi.

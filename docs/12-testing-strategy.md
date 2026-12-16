@@ -7,7 +7,7 @@ Every module must pass automated tests before moving to the next milestone:
 | Layer | Tools | Scope & Ownership | Target Coverage |
 |---|---|---|---|
 | **Unit Tests** | Vitest / Jest | Domain logic: GPA/CGPA calculation, late assignment penalties, fee late-fee/discounts, timetable conflict detection, RBAC scope checks, `PaymentGatewayAdapter` signature parsers | >= 85% on domain services |
-| **Integration Tests** | Vitest / Supertest + Testcontainers (Docker Postgres + Redis) | NestJS API endpoints + Prisma + real PostgreSQL RLS + Redis BullMQ queues | 100% of critical endpoints |
+| **Integration Tests** | Vitest / Supertest + PostgreSQL + Redis | NestJS API endpoints + Prisma + PostgreSQL RLS + Redis BullMQ queues | 100% of critical endpoints |
 | **Contract Tests** | Pact / Zod Schema Suites | Website <-> LMS Provisioning API, Entitlement Sync, and HMAC Webhook payloads | 100% of inter-system contracts |
 | **Security & Tenant Isolation** | Automated Security Suite | Cross-tenant IDOR/RLS leakage tests, expired JWT/OTP reuse, brute-force lockouts, RBAC privilege escalation checks | Zero failures tolerated |
 | **E2E & Visual UI Tests** | Playwright | Critical user journeys across desktop & mobile, **English LTR + Urdu RTL**, Light + Dark mode | All 10 roles & Website checkout |

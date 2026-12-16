@@ -12,7 +12,7 @@ import {
   UserStatus,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { SYSTEM_ROLES, type SystemRoleCode } from '@lms/shared';
+import { DEFAULT_GRADING_BANDS, SYSTEM_ROLES, type SystemRoleCode } from '@lms/shared';
 
 const prisma = new PrismaClient();
 
@@ -57,6 +57,27 @@ const ADMIN_PERMS: Array<{ resource: string; action: PermissionAction; scope: Pe
   { resource: 'live_classes', action: 'READ', scope: 'ALL' },
   { resource: 'live_classes', action: 'CREATE', scope: 'ALL' },
   { resource: 'live_classes', action: 'UPDATE', scope: 'ALL' },
+  { resource: 'gradebook', action: 'READ', scope: 'ALL' },
+  { resource: 'gradebook', action: 'CREATE', scope: 'ALL' },
+  { resource: 'gradebook', action: 'UPDATE', scope: 'ALL' },
+  { resource: 'gradebook', action: 'APPROVE', scope: 'ALL' },
+  { resource: 'gradebook', action: 'EXPORT', scope: 'ALL' },
+  { resource: 'attendance', action: 'READ', scope: 'ALL' },
+  { resource: 'attendance', action: 'CREATE', scope: 'ALL' },
+  { resource: 'attendance', action: 'UPDATE', scope: 'ALL' },
+  { resource: 'attendance', action: 'APPROVE', scope: 'ALL' },
+  { resource: 'calendar', action: 'READ', scope: 'ALL' },
+  { resource: 'calendar', action: 'CREATE', scope: 'ALL' },
+  { resource: 'calendar', action: 'UPDATE', scope: 'ALL' },
+  { resource: 'calendar', action: 'DELETE', scope: 'ALL' },
+  { resource: 'fees', action: 'READ', scope: 'ALL' },
+  { resource: 'fees', action: 'CREATE', scope: 'ALL' },
+  { resource: 'fees', action: 'UPDATE', scope: 'ALL' },
+  { resource: 'fees', action: 'APPROVE', scope: 'ALL' },
+  { resource: 'communication', action: 'READ', scope: 'ALL' },
+  { resource: 'communication', action: 'CREATE', scope: 'ALL' },
+  { resource: 'communication', action: 'UPDATE', scope: 'ALL' },
+  { resource: 'communication', action: 'EXPORT', scope: 'ALL' },
 ];
 
 const DEFAULT_PERMISSIONS: Record<SystemRoleCode, Array<{ resource: string; action: PermissionAction; scope: PermissionScope }>> = {
@@ -69,19 +90,65 @@ const DEFAULT_PERMISSIONS: Record<SystemRoleCode, Array<{ resource: string; acti
     { resource: 'academics', action: 'READ', scope: 'ALL' },
     { resource: 'sis', action: 'READ', scope: 'ALL' },
     { resource: 'sis', action: 'APPROVE', scope: 'ALL' },
+    { resource: 'gradebook', action: 'READ', scope: 'ALL' },
+    { resource: 'gradebook', action: 'APPROVE', scope: 'ALL' },
+    { resource: 'gradebook', action: 'EXPORT', scope: 'ALL' },
+    { resource: 'attendance', action: 'READ', scope: 'ALL' },
+    { resource: 'attendance', action: 'APPROVE', scope: 'ALL' },
+    { resource: 'calendar', action: 'READ', scope: 'ALL' },
+    { resource: 'calendar', action: 'CREATE', scope: 'ALL' },
   ],
   HOD: [
     { resource: 'academics', action: 'READ', scope: 'DEPARTMENT' },
     { resource: 'sis', action: 'READ', scope: 'DEPARTMENT' },
+    { resource: 'gradebook', action: 'READ', scope: 'DEPARTMENT' },
+    { resource: 'attendance', action: 'READ', scope: 'DEPARTMENT' },
+    { resource: 'calendar', action: 'READ', scope: 'ALL' },
   ],
   TEACHER: [
     { resource: 'academics', action: 'READ', scope: 'ASSIGNED' },
     { resource: 'sis', action: 'READ', scope: 'ASSIGNED' },
     { resource: 'storage', action: 'CREATE', scope: 'ASSIGNED' },
+    { resource: 'gradebook', action: 'READ', scope: 'ASSIGNED' },
+    { resource: 'gradebook', action: 'UPDATE', scope: 'ASSIGNED' },
+    { resource: 'attendance', action: 'READ', scope: 'ASSIGNED' },
+    { resource: 'attendance', action: 'CREATE', scope: 'ASSIGNED' },
+    { resource: 'attendance', action: 'APPROVE', scope: 'ASSIGNED' },
+    { resource: 'calendar', action: 'READ', scope: 'ALL' },
+    { resource: 'calendar', action: 'CREATE', scope: 'ASSIGNED' },
+    { resource: 'communication', action: 'READ', scope: 'ASSIGNED' },
+    { resource: 'communication', action: 'CREATE', scope: 'ASSIGNED' },
+    { resource: 'communication', action: 'UPDATE', scope: 'SELF' },
   ],
-  STUDENT: [{ resource: 'academics', action: 'READ', scope: 'SELF' }, { resource: 'sis', action: 'READ', scope: 'SELF' }],
-  PARENT_GUARDIAN: [{ resource: 'sis', action: 'READ', scope: 'SELF' }],
-  ACCOUNTANT: [{ resource: 'sis', action: 'READ', scope: 'ALL' }],
+  STUDENT: [
+    { resource: 'academics', action: 'READ', scope: 'SELF' },
+    { resource: 'sis', action: 'READ', scope: 'SELF' },
+    { resource: 'gradebook', action: 'READ', scope: 'SELF' },
+    { resource: 'attendance', action: 'READ', scope: 'SELF' },
+    { resource: 'calendar', action: 'READ', scope: 'ALL' },
+    { resource: 'communication', action: 'READ', scope: 'SELF' },
+    { resource: 'communication', action: 'CREATE', scope: 'SELF' },
+    { resource: 'communication', action: 'UPDATE', scope: 'SELF' },
+  ],
+  PARENT_GUARDIAN: [
+    { resource: 'sis', action: 'READ', scope: 'SELF' },
+    { resource: 'gradebook', action: 'READ', scope: 'SELF' },
+    { resource: 'attendance', action: 'READ', scope: 'SELF' },
+    { resource: 'attendance', action: 'CREATE', scope: 'SELF' },
+    { resource: 'calendar', action: 'READ', scope: 'ALL' },
+    { resource: 'fees', action: 'READ', scope: 'SELF' },
+    { resource: 'fees', action: 'CREATE', scope: 'SELF' },
+    { resource: 'communication', action: 'READ', scope: 'SELF' },
+    { resource: 'communication', action: 'CREATE', scope: 'SELF' },
+    { resource: 'communication', action: 'UPDATE', scope: 'SELF' },
+  ],
+  ACCOUNTANT: [
+    { resource: 'sis', action: 'READ', scope: 'ALL' },
+    { resource: 'fees', action: 'READ', scope: 'ALL' },
+    { resource: 'fees', action: 'CREATE', scope: 'ALL' },
+    { resource: 'fees', action: 'UPDATE', scope: 'ALL' },
+    { resource: 'fees', action: 'APPROVE', scope: 'ALL' },
+  ],
   LIBRARIAN: [{ resource: 'sis', action: 'READ', scope: 'ALL' }],
   STAFF: [{ resource: 'tenant', action: 'READ', scope: 'SELF' }],
 };
@@ -332,6 +399,269 @@ async function seedTenant(params: {
       await tx.studentGuardian.create({ data: { tenantId: tenant.id, studentId: student.id, guardianId: guardian.id, relation: GuardianRelation.MOTHER, isPrimaryContact: true } });
       await tx.enrollment.create({
         data: { tenantId: tenant.id, studentId: student.id, academicYearId: year.id, campusId: campus.id, classId: cls.id, sectionId: section.id, status: EnrollmentStatus.ACTIVE },
+      });
+
+      // Milestone 4 seed: Grading scale, Gradebook entries, Report Card, Attendance & Calendar events
+      await tx.gradingScale.upsert({
+        where: { tenantId_name: { tenantId: tenant.id, name: 'Standard 4.0 GPA & Percentage' } },
+        update: {},
+        create: {
+          tenantId: tenant.id,
+          name: 'Standard 4.0 GPA & Percentage',
+          scaleType: 'GPA_4',
+          isDefault: true,
+          bandsJson: DEFAULT_GRADING_BANDS,
+        },
+      });
+
+      await tx.gradebookEntry.createMany({
+        data: [
+          {
+            tenantId: tenant.id,
+            courseOfferingId: offering.id,
+            studentId: student.id,
+            assessmentKey: 'quiz_1',
+            assessmentTitle: 'Quiz 1',
+            weightPercent: 15,
+            maxScore: 100,
+            score: 88,
+            gradedBy: adminUser.id,
+          },
+          {
+            tenantId: tenant.id,
+            courseOfferingId: offering.id,
+            studentId: student.id,
+            assessmentKey: 'lab_2',
+            assessmentTitle: 'Lab Report 2',
+            weightPercent: 20,
+            maxScore: 100,
+            score: 92,
+            gradedBy: adminUser.id,
+          },
+          {
+            tenantId: tenant.id,
+            courseOfferingId: offering.id,
+            studentId: student.id,
+            assessmentKey: 'midterm',
+            assessmentTitle: 'Midterm Exam',
+            weightPercent: 30,
+            maxScore: 100,
+            score: 85,
+            gradedBy: adminUser.id,
+          },
+          {
+            tenantId: tenant.id,
+            courseOfferingId: offering.id,
+            studentId: student.id,
+            assessmentKey: 'final',
+            assessmentTitle: 'Final Exam',
+            weightPercent: 35,
+            maxScore: 100,
+            score: 90,
+            gradedBy: adminUser.id,
+          },
+        ],
+      });
+
+      await tx.termResult.create({
+        data: {
+          tenantId: tenant.id,
+          termId: term.id,
+          courseOfferingId: offering.id,
+          studentId: student.id,
+          weightedPercentage: 88.6,
+          letterGrade: 'A',
+          gradePoint: 3.8,
+          statusLabel: 'DISTINCTION',
+          remark: 'Strong analytical mastery',
+          isReleased: true,
+          releasedAt: new Date(),
+        },
+      });
+
+      await tx.reportCard.create({
+        data: {
+          tenantId: tenant.id,
+          termId: term.id,
+          studentId: student.id,
+          overallPercentage: 88.6,
+          termGpa: 3.8,
+          cumulativeGpa: 3.8,
+          classRank: 1,
+          classTotal: 1,
+          attendancePct: 94.0,
+          promotionStatus: 'PROMOTED',
+          isPublished: true,
+        },
+      });
+
+      const attSession = await tx.attendanceSession.create({
+        data: {
+          tenantId: tenant.id,
+          sessionDate: new Date('2026-10-14T00:00:00.000Z'),
+          sectionId: section.id,
+          takenBy: adminUser.id,
+        },
+      });
+      await tx.attendanceRecord.create({
+        data: {
+          tenantId: tenant.id,
+          sessionId: attSession.id,
+          studentId: student.id,
+          status: 'PRESENT',
+          note: 'On time',
+        },
+      });
+
+      await tx.leaveRequest.create({
+        data: {
+          tenantId: tenant.id,
+          studentId: student.id,
+          requestedBy: adminUser.id,
+          fromDate: new Date('2026-10-16T00:00:00.000Z'),
+          toDate: new Date('2026-10-16T00:00:00.000Z'),
+          reason: 'Family medical appointment',
+          status: 'PENDING',
+        },
+      });
+
+      await tx.calendarEvent.createMany({
+        data: [
+          {
+            tenantId: tenant.id,
+            title: 'Midterm Quiz 2',
+            titleUr: 'مڈٹرم کوئز 2',
+            category: 'EXAM',
+            startsAt: new Date('2026-10-14T09:00:00.000Z'),
+            endsAt: new Date('2026-10-14T10:30:00.000Z'),
+            location: 'Main Examination Hall / Room 204',
+            sectionId: section.id,
+            courseOfferingId: offering.id,
+            createdBy: adminUser.id,
+          },
+          {
+            tenantId: tenant.id,
+            title: 'Parent-Teacher Meeting',
+            titleUr: 'والدین اساتذہ ملاقات',
+            category: 'PTM',
+            startsAt: new Date('2026-10-18T10:00:00.000Z'),
+            endsAt: new Date('2026-10-18T14:00:00.000Z'),
+            location: 'Main Auditorium',
+            createdBy: adminUser.id,
+          },
+          {
+            tenantId: tenant.id,
+            title: 'Iqbal Day Holiday',
+            titleUr: 'یوم اقبال کی تعطیل',
+            category: 'HOLIDAY',
+            startsAt: new Date('2026-10-29T00:00:00.000Z'),
+            isAllDay: true,
+            location: 'Campus Closed',
+            createdBy: adminUser.id,
+          },
+        ],
+      });
+
+      // Milestone 5A seed: Fee Structure, Invoice (in paisa), Line Items & Pending Bank Challan
+      const feeStruct = await tx.feeStructure.create({
+        data: {
+          tenantId: tenant.id,
+          name: 'Term 1 Standard Tuition & Labs',
+          termId: term.id,
+          classId: cls.id,
+          dueDaysAfterIssue: 15,
+          lateFeePaisa: BigInt(50000), // PKR 500
+          itemsJson: [
+            { title: 'Tuition Fee', amountPaisa: 1500000 },
+            { title: 'Computer Lab Fee', amountPaisa: 200000 },
+            { title: 'Library & Exam Fee', amountPaisa: 150000 },
+          ],
+          totalPaisa: BigInt(1850000), // PKR 18,500
+        },
+      });
+
+      const inv = await tx.feeInvoice.create({
+        data: {
+          tenantId: tenant.id,
+          invoiceNo: `INV-2026-${params.studentAdmNo.slice(-4)}`,
+          studentId: student.id,
+          feeStructureId: feeStruct.id,
+          termId: term.id,
+          billingMonth: 'October 2026',
+          dueDate: new Date('2026-11-10T00:00:00.000Z'),
+          subtotalPaisa: BigInt(1850000),
+          totalPaisa: BigInt(1850000),
+          status: 'PENDING_VERIFICATION',
+        },
+      });
+
+      await tx.feeInvoiceItem.createMany({
+        data: [
+          { tenantId: tenant.id, invoiceId: inv.id, title: 'Tuition Fee', amountPaisa: BigInt(1500000) },
+          { tenantId: tenant.id, invoiceId: inv.id, title: 'Computer Lab Fee', amountPaisa: BigInt(200000) },
+          { tenantId: tenant.id, invoiceId: inv.id, title: 'Library & Exam Fee', amountPaisa: BigInt(150000) },
+        ],
+      });
+
+      await tx.bankChallanSubmission.create({
+        data: {
+          tenantId: tenant.id,
+          invoiceId: inv.id,
+          studentId: student.id,
+          bankName: 'HBL Gulberg Branch',
+          referenceNo: `HBL-${params.studentAdmNo.slice(-4)}99`,
+          paidDate: new Date('2026-10-14T00:00:00.000Z'),
+          amountPaisa: BigInt(1850000),
+          slipStorageKey: `tenants/${tenant.id}/challans/demo-slip.jpg`,
+          status: 'PENDING',
+        },
+      });
+
+      // Milestone 5B seed: Announcements, Bilingual Templates, Quota & Course Forum
+      await tx.announcement.create({
+        data: {
+          tenantId: tenant.id,
+          authorUserId: adminUser.id,
+          authorName: params.adminName,
+          authorRole: 'INSTITUTION_ADMIN',
+          title: 'Winter Timing Update: School hours shift to 8:15 AM',
+          titleUr: 'موسم سرما کے اوقات: تعلیمی اوقات صبح 8:15 بجے سے شروع ہوں گے',
+          body: 'Morning assembly begins at 8:15 AM from Nov 1. Transport routes adjusted accordingly.',
+          bodyUr: 'یکم نومبر سے صبح کی اسمبلی 8:15 بجے ہوگی۔ ٹرانسپورٹ روٹس اس کے مطابق ایڈجسٹ کیے گئے ہیں۔',
+          audienceScope: 'ALL',
+          isPinned: true,
+          isUrgent: true,
+          channelsJson: ['IN_APP', 'EMAIL', 'WHATSAPP'],
+        },
+      });
+
+      await tx.notificationTemplate.createMany({
+        data: [
+          {
+            tenantId: tenant.id,
+            code: 'ABSENCE_ALERT',
+            category: 'ABSENCE_ALERT',
+            titleEn: 'Attendance Alert: {{studentName}} Marked Absent',
+            titleUr: 'حاضری الرٹ: {{studentName}} غیر حاضر',
+            bodyEn: '{{studentName}} was marked absent on {{date}}.',
+            bodyUr: '{{studentName}} کو {{date}} کو غیر حاضر نشان زد کیا گیا۔',
+          },
+          {
+            tenantId: tenant.id,
+            code: 'FEE_INVOICE_ISSUED',
+            category: 'FEE_BILLING',
+            titleEn: 'New Fee Invoice {{invoiceNo}}',
+            titleUr: 'نئی فیس انوائس {{invoiceNo}}',
+            bodyEn: 'Fee invoice for {{amount}} is due on {{dueDate}}.',
+            bodyUr: '{{amount}} کی فیس انوائس کی آخری تاریخ {{dueDate}} ہے۔',
+          },
+        ],
+      });
+
+      await tx.tenantMessageQuota.upsert({
+        where: { tenantId_monthKey: { tenantId: tenant.id, monthKey: '2026-12' } },
+        update: {},
+        create: { tenantId: tenant.id, monthKey: '2026-12', monthlyLimit: 5000, usedCount: 1420 },
       });
     }
 
