@@ -78,6 +78,8 @@ describe('Milestone 8 Customer Portal & Super-Admin Console', () => {
           fullName: 'Super Admin',
           passwordHash: `${salt}:${hash}`,
           totpSecret,
+          totpEnabled: true,
+          mustChangePassword: false,
           isActive: true,
         })),
       },
@@ -95,6 +97,67 @@ describe('Milestone 8 Customer Portal & Super-Admin Console', () => {
     const validCode = generateTotpCode(totpSecret);
     const verified = await service.superAdminVerify2fa(loginRes.challengeToken, validCode);
     expect(verified.accessToken).toBeTruthy();
+  });
+
+  it('forces password change and 2FA enrollment on Super-Admin first login', async () => {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const oneTimePassword = 'OneTimeSetup#2026';
+    const hash = crypto.scryptSync(oneTimePassword, salt, 64).toString('hex');
+    const updateSpy = vi.fn(async () => undefined);
+
+    const mockPrisma = {
+      superAdminUser: {
+        findUnique: vi.fn(async () => ({
+          id: 'adm-setup-1',
+          email: 'owner@example.edu.pk',
+          fullName: 'Initial Super Admin',
+          passwordHash: `${salt}:${hash}`,
+          totpSecret: null,
+          totpEnabled: false,
+          mustChangePassword: true,
+          isActive: true,
+        })),
+        update: updateSpy,
+      },
+      billingAuditLog: { create: vi.fn(async () => undefined) },
+    };
+
+    const service = new PortalAdminService(mockPrisma as never, {} as BillingService);
+    const loginRes = await service.superAdminLogin('owner@example.edu.pk', oneTimePassword);
+    expect(loginRes.requiresSetup).toBe(true);
+    expect(loginRes.requires2fa).toBe(false);
+    expect(loginRes.totpSetup?.secret).toBeTruthy();
+
+    const enrolledSecret = loginRes.totpSetup!.secret;
+    const validCode = generateTotpCode(enrolledSecret);
+
+    // Reusing the one-time setup password must fail
+    await expect(
+      service.superAdminCompleteFirstLoginSetup(loginRes.challengeToken, oneTimePassword, validCode),
+    ).rejects.toThrow('NEW_PASSWORD_MUST_DIFFER');
+
+    // Invalid TOTP must fail
+    await expect(
+      service.superAdminCompleteFirstLoginSetup(loginRes.challengeToken, 'BrandNewSecret#2026', '000000'),
+    ).rejects.toThrow('INVALID_TOTP_CODE');
+
+    // Valid new password + valid TOTP completes setup
+    const setupRes = await service.superAdminCompleteFirstLoginSetup(
+      loginRes.challengeToken,
+      'BrandNewSecret#2026',
+      validCode,
+    );
+    expect(setupRes.accessToken).toBeTruthy();
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'adm-setup-1' },
+        data: expect.objectContaining({
+          totpSecret: enrolledSecret,
+          totpEnabled: true,
+          mustChangePassword: false,
+        }),
+      }),
+    );
   });
 
   it('blocks challan approval on amount mismatch and preserves existing subscription prices on plan edit', async () => {

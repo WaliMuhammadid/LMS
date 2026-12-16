@@ -10,6 +10,21 @@ function hashAdminPassword(password: string): string {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run billing-api seed in production (NODE_ENV=production).');
+  }
+
+  const superAdminEmail = process.env.SEED_SUPERADMIN_EMAIL?.trim().toLowerCase();
+  const superAdminPassword = process.env.SEED_SUPERADMIN_PASSWORD;
+  if (!superAdminEmail || !superAdminPassword) {
+    throw new Error(
+      'SEED_SUPERADMIN_EMAIL and SEED_SUPERADMIN_PASSWORD environment variables are required to seed the initial Super-Admin.',
+    );
+  }
+  if (superAdminPassword.length < 12) {
+    throw new Error('SEED_SUPERADMIN_PASSWORD must be at least 12 characters long.');
+  }
+
   const plans = [
     {
       code: 'STARTER',
@@ -111,13 +126,15 @@ async function main() {
   });
 
   await prisma.superAdminUser.upsert({
-    where: { email: 'superadmin@ilmcloud.pk' },
+    where: { email: superAdminEmail },
     update: {},
     create: {
-      email: 'superadmin@ilmcloud.pk',
-      fullName: 'IlmCloud Super Admin',
-      passwordHash: hashAdminPassword(process.env.SEED_SUPERADMIN_PASSWORD ?? 'Admin#2026!ChangeMe'),
-      totpSecret: 'JBSWY3DPEHPK3PXP',
+      email: superAdminEmail,
+      fullName: 'Initial Super Admin',
+      passwordHash: hashAdminPassword(superAdminPassword),
+      totpSecret: null,
+      totpEnabled: false,
+      mustChangePassword: true,
       isActive: true,
     },
   });

@@ -15,6 +15,7 @@ import {
   customerOtpVerifySchema,
   lmsUsageWebhookSchema,
   superAdminChallanReviewSchema,
+  superAdminCompleteSetupSchema,
   superAdminLifecycleSchema,
   superAdminLoginSchema,
   superAdminPlanUpdateSchema,
@@ -311,6 +312,25 @@ app.post('/api/v1/super-admin/auth/verify-2fa', async (req, res) => {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'INVALID_TOTP_CODE';
     res.status(401).json({ success: false, code });
+  }
+});
+
+app.post('/api/v1/super-admin/auth/complete-setup', async (req, res) => {
+  const parsed = superAdminCompleteSetupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.superAdminCompleteFirstLoginSetup(
+      parsed.data.challengeToken,
+      parsed.data.newPassword,
+      parsed.data.totpCode,
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'INVALID_SETUP_CHALLENGE';
+    res.status(400).json({ success: false, code });
   }
 });
 

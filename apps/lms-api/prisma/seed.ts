@@ -742,6 +742,10 @@ async function seedTenant(params: {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run lms-api seed in production (NODE_ENV=production).');
+  }
+
   await seedTenant({
     subscriptionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     slug: 'crescent-grammar',

@@ -23,6 +23,12 @@ export const superAdminVerify2faSchema = z.object({
   totpCode: z.string().trim().regex(/^\d{6}$/),
 });
 
+export const superAdminCompleteSetupSchema = z.object({
+  challengeToken: z.string().min(10),
+  newPassword: z.string().min(12).max(128),
+  totpCode: z.string().trim().regex(/^\d{6}$/),
+});
+
 export const customerChangePlanSchema = z.object({
   planCode: z.string().trim().min(2).max(40),
   billingCycle: z.enum(['MONTHLY', 'ANNUAL']).optional(),
@@ -92,11 +98,31 @@ export function verifyBillingToken<T extends { exp: number }>(token: string): T 
   return parsed;
 }
 
+function hashScryptPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
 function verifyScryptPassword(password: string, stored: string): boolean {
   const [salt, hashHex] = stored.split(':');
   if (!salt || !hashHex) return false;
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
   return crypto.timingSafeEqual(Buffer.from(derived, 'hex'), Buffer.from(hashHex, 'hex'));
+}
+
+function generateBase32Secret(numBytes = 20): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const buf = crypto.randomBytes(numBytes);
+  let bits = '';
+  for (const byte of buf) {
+    bits += byte.toString(2).padStart(8, '0');
+  }
+  let out = '';
+  for (let i = 0; i + 5 <= bits.length; i += 5) {
+    out += alphabet[Number.parseInt(bits.slice(i, i + 5), 2)];
+  }
+  return out;
 }
 
 function base32ToBuffer(base32: string): Buffer {
@@ -498,6 +524,28 @@ export class PortalAdminService {
       throw new Error('INVALID_ADMIN_CREDENTIALS');
     }
 
+    if (admin.mustChangePassword || !admin.totpEnabled || !admin.totpSecret) {
+      const pendingTotpSecret = generateBase32Secret();
+      const challengeToken = signBillingToken({
+        kind: 'ADMIN_SETUP_CHALLENGE',
+        adminId: admin.id,
+        email: admin.email,
+        pendingTotpSecret,
+        exp: Date.now() + 10 * 60 * 1000,
+      });
+      const otpauthUri = `otpauth://totp/IlmCloud%20SuperAdmin:${encodeURIComponent(admin.email)}?secret=${pendingTotpSecret}&issuer=IlmCloud`;
+
+      return {
+        requires2fa: false,
+        requiresSetup: true,
+        challengeToken,
+        totpSetup: {
+          secret: pendingTotpSecret,
+          otpauthUri,
+        },
+      };
+    }
+
     const challengeToken = signBillingToken({
       kind: 'ADMIN_2FA_CHALLENGE',
       adminId: admin.id,
@@ -505,7 +553,70 @@ export class PortalAdminService {
       exp: Date.now() + 5 * 60 * 1000,
     });
 
-    return { requires2fa: true, challengeToken };
+    return { requires2fa: true, requiresSetup: false, challengeToken };
+  }
+
+  async superAdminCompleteFirstLoginSetup(
+    challengeToken: string,
+    newPassword: string,
+    totpCode: string,
+  ) {
+    const parsed = verifyBillingToken<{
+      kind: string;
+      adminId: string;
+      email: string;
+      pendingTotpSecret: string;
+      exp: number;
+    }>(challengeToken);
+    if (!parsed || parsed.kind !== 'ADMIN_SETUP_CHALLENGE' || !parsed.pendingTotpSecret) {
+      throw new Error('INVALID_SETUP_CHALLENGE');
+    }
+
+    const admin = await this.prisma.superAdminUser.findUnique({ where: { id: parsed.adminId } });
+    if (!admin || !admin.isActive) {
+      throw new Error('INVALID_SETUP_CHALLENGE');
+    }
+
+    if (newPassword.length < 12 || verifyScryptPassword(newPassword, admin.passwordHash)) {
+      throw new Error('NEW_PASSWORD_MUST_DIFFER');
+    }
+
+    if (!verifyTotpCode(parsed.pendingTotpSecret, totpCode)) {
+      throw new Error('INVALID_TOTP_CODE');
+    }
+
+    await this.prisma.superAdminUser.update({
+      where: { id: admin.id },
+      data: {
+        passwordHash: hashScryptPassword(newPassword),
+        totpSecret: parsed.pendingTotpSecret,
+        totpEnabled: true,
+        mustChangePassword: false,
+      },
+    });
+
+    const accessToken = signBillingToken({
+      kind: 'SUPER_ADMIN',
+      adminId: admin.id,
+      email: admin.email,
+      exp: Date.now() + 8 * 60 * 60 * 1000,
+    });
+
+    await this.prisma.billingAuditLog.create({
+      data: {
+        actorType: 'SUPER_ADMIN',
+        actorId: admin.id,
+        action: 'SUPER_ADMIN_FIRST_LOGIN_SETUP',
+        entityType: 'SuperAdminUser',
+        entityId: admin.id,
+        payloadJson: { email: admin.email },
+      },
+    });
+
+    return {
+      accessToken,
+      admin: { id: admin.id, email: admin.email, fullName: admin.fullName },
+    };
   }
 
   async superAdminVerify2fa(challengeToken: string, totpCode: string) {
@@ -517,7 +628,14 @@ export class PortalAdminService {
     }
 
     const admin = await this.prisma.superAdminUser.findUnique({ where: { id: parsed.adminId } });
-    if (!admin || !admin.isActive || !verifyTotpCode(admin.totpSecret, totpCode)) {
+    if (
+      !admin ||
+      !admin.isActive ||
+      admin.mustChangePassword ||
+      !admin.totpEnabled ||
+      !admin.totpSecret ||
+      !verifyTotpCode(admin.totpSecret, totpCode)
+    ) {
       throw new Error('INVALID_TOTP_CODE');
     }
 
