@@ -13,6 +13,8 @@ export * from './schemas/attendance.schema.js';
 export * from './schemas/calendar.schema.js';
 export * from './schemas/fees.schema.js';
 export * from './schemas/communication.schema.js';
+export * from './schemas/hr-analytics-reports.schema.js';
+export * from './schemas/optional-modules.schema.js';
 export * from './utils/contrast.js';
 export * from './utils/grading.js';
 export * from './utils/money.js';

@@ -5,12 +5,16 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
+  BookMarked,
   BookOpen,
+  Building2,
+  Bus,
   Calendar,
   CheckSquare,
   CreditCard,
   GraduationCap,
   LayoutDashboard,
+  Lock,
   MessageSquare,
   Settings,
   Star,
@@ -18,12 +22,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import type { OptionalModule } from '@lms/shared';
 import { useI18n } from '@/lib/i18n-context';
 
 interface SidebarProps {
   institutionName: string;
   planCode?: string;
   seatPct?: number;
+  enabledModules?: OptionalModule[];
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -32,6 +38,7 @@ export function Sidebar({
   institutionName,
   planCode = 'Growth Plan',
   seatPct = 72,
+  enabledModules = ['LIBRARY', 'TRANSPORT', 'HOSTEL'],
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
@@ -48,7 +55,12 @@ export function Sidebar({
     { href: '/fees', label: dict.nav.fees, icon: CreditCard },
     { href: '/communication', label: dict.nav.communication, icon: MessageSquare },
     { href: '/calendar', label: dict.nav.calendar, icon: Calendar },
-    { href: '/reports', label: dict.nav.reports, icon: BarChart3, disabled: true },
+    { href: '/staff', label: dict.nav.staff, icon: Users },
+    { href: '/analytics', label: dict.nav.analytics, icon: TrendingUp },
+    { href: '/library', label: dict.nav.library, icon: BookMarked, moduleCode: 'LIBRARY' as OptionalModule },
+    { href: '/transport', label: dict.nav.transport, icon: Bus, moduleCode: 'TRANSPORT' as OptionalModule },
+    { href: '/hostel', label: dict.nav.hostel, icon: Building2, moduleCode: 'HOSTEL' as OptionalModule },
+    { href: '/reports', label: dict.nav.reports, icon: BarChart3 },
     { href: '/settings/branding', label: dict.nav.settings, icon: Settings },
   ];
 
@@ -88,34 +100,38 @@ export function Sidebar({
               (item.href === '/calendar' && pathname.startsWith('/calendar')) ||
               (item.href === '/fees' && pathname.startsWith('/fees')) ||
               (item.href === '/communication' && pathname.startsWith('/communication')) ||
+              (item.href === '/staff' && pathname.startsWith('/staff')) ||
+              (item.href === '/analytics' && pathname.startsWith('/analytics')) ||
+              (item.href === '/library' && pathname.startsWith('/library')) ||
+              (item.href === '/transport' && pathname.startsWith('/transport')) ||
+              (item.href === '/hostel' && pathname.startsWith('/hostel')) ||
+              (item.href === '/reports' && pathname.startsWith('/reports')) ||
               (item.href.startsWith('/settings') && pathname.startsWith('/settings'));
 
-            if (item.disabled) {
-              return (
-                <span
-                  key={item.href}
-                  aria-disabled="true"
-                  className="flex items-center gap-3 rounded-lg px-3 min-h-[40px] text-sm font-medium text-muted/70 cursor-not-allowed"
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-              );
-            }
+            const isLocked =
+              item.moduleCode !== undefined && !enabledModules.includes(item.moduleCode);
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={onCloseMobile}
-                className={`flex items-center gap-3 rounded-lg px-3 min-h-[40px] text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between gap-2 rounded-lg px-3 min-h-[40px] text-sm font-medium transition-colors ${
                   active
                     ? 'bg-primary/10 text-primary'
                     : 'text-muted hover:bg-subtle hover:text-ink'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {isLocked && (
+                  <span className="inline-flex items-center gap-1 rounded bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-muted border border-border shrink-0">
+                    <Lock className="h-2.5 w-2.5" />
+                    {dict.optionalModules.upgradeBadge}
+                  </span>
+                )}
               </Link>
             );
           })}

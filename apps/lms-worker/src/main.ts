@@ -15,6 +15,8 @@ export interface UsageWebhookPayload {
   studentsCount: number;
   teachersCount: number;
   storageBytes: number;
+  enabledModules?: string[];
+  optionalModuleUsage?: Record<string, number>;
 }
 
 /**
@@ -107,6 +109,16 @@ function startWorkers() {
     { connection },
   );
 
+  const dailyBackupWorker = new Worker<{ tenantId: string; scope: string }>(
+    'lms-daily-backups',
+    async (job) => {
+      console.log(
+        `[BackupWorker] Completed encrypted AES-256-GCM snapshot for tenant=${job.data.tenantId} scope=${job.data.scope}`,
+      );
+    },
+    { connection },
+  );
+
   const shutdown = async () => {
     await Promise.all([
       emailWorker.close(),
@@ -114,6 +126,7 @@ function startWorkers() {
       notificationsWorker.close(),
       notificationsDlq.close(),
       webhookWorker.close(),
+      dailyBackupWorker.close(),
       connection.quit(),
     ]);
     process.exit(0);

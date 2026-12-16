@@ -41,6 +41,18 @@ import { FeesService } from './modules/fees/fees.service';
 import { CommunicationController } from './modules/communication/communication.controller';
 import { CommunicationService } from './modules/communication/communication.service';
 import { NotificationsService } from './modules/communication/notifications.service';
+import { StaffController } from './modules/staff/staff.controller';
+import { StaffService } from './modules/staff/staff.service';
+import { AnalyticsController } from './modules/analytics/analytics.controller';
+import { AnalyticsService } from './modules/analytics/analytics.service';
+import { ReportsController } from './modules/reports/reports.controller';
+import { ReportsService } from './modules/reports/reports.service';
+import { LibraryController } from './modules/library/library.controller';
+import { LibraryService } from './modules/library/library.service';
+import { TransportController } from './modules/transport/transport.controller';
+import { TransportService } from './modules/transport/transport.service';
+import { HostelController } from './modules/hostel/hostel.controller';
+import { HostelService } from './modules/hostel/hostel.service';
 import { StorageController } from './modules/storage/storage.controller';
 import { StorageService } from './modules/storage/storage.service';
 import { TenantController } from './modules/tenant/tenant.controller';
@@ -70,6 +82,12 @@ import { RedisService } from './redis/redis.service';
     CalendarController,
     FeesController,
     CommunicationController,
+    StaffController,
+    AnalyticsController,
+    ReportsController,
+    LibraryController,
+    TransportController,
+    HostelController,
   ],
   providers: [
     PrismaService,
@@ -94,6 +112,12 @@ import { RedisService } from './redis/redis.service';
     FeesService,
     CommunicationService,
     NotificationsService,
+    StaffService,
+    AnalyticsService,
+    ReportsService,
+    LibraryService,
+    TransportService,
+    HostelService,
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RbacGuard },
