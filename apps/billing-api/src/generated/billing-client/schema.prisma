@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/billing-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("BILLING_DATABASE_URL")
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  PENDING_PAYMENT
+  PENDING_VERIFICATION
+  ACTIVE
+  GRACE_PERIOD
+  SUSPENDED
+  CANCELLED
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum PaymentMethod {
+  PAYFAST
+  JAZZCASH
+  EASYPAISA
+  BANK_CHALLAN
+}
+
+enum BillingPaymentStatus {
+  PENDING
+  PENDING_VERIFICATION
+  PAID
+  FAILED
+  REJECTED
+}
+
+enum ProvisioningStatus {
+  PENDING
+  SUCCEEDED
+  RETRYING
+  FAILED
+}
+
+model Plan {
+  id                String         @id @default(uuid()) @db.Uuid
+  code              String         @unique @db.VarChar(40)
+  name              String         @db.VarChar(80)
+  nameUr            String         @map("name_ur") @db.VarChar(80)
+  description       String         @db.VarChar(250)
+  descriptionUr     String         @map("description_ur") @db.VarChar(250)
+  monthlyPricePaisa Int            @map("monthly_price_paisa")
+  annualPricePaisa  Int            @map("annual_price_paisa")
+  maxStudents       Int            @map("max_students")
+  maxTeachers       Int            @map("max_teachers")
+  maxStorageBytes   BigInt         @map("max_storage_bytes")
+  trialDays         Int            @default(14) @map("trial_days")
+  enabledModules    Json           @default("[]") @map("enabled_modules")
+  isRecommended     Boolean        @default(false) @map("is_recommended")
+  isCustomPricing   Boolean        @default(false) @map("is_custom_pricing")
+  isActive          Boolean        @default(true) @map("is_active")
+  sortOrder         Int            @default(0) @map("sort_order")
+  subscriptions     Subscription[]
+
+  @@map("plans")
+}
+
+model PlatformSetting {
+  key       String   @id @db.VarChar(80)
+  valueJson Json     @map("value_json")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+model CustomerAccount {
+  id              String         @id @default(uuid()) @db.Uuid
+  email           String         @db.VarChar(180)
+  fullName        String         @map("full_name") @db.VarChar(120)
+  phone           String?        @db.VarChar(30)
+  institutionName String         @map("institution_name") @db.VarChar(140)
+  slug            String         @unique @db.VarChar(60)
+  academicMode    String         @default("K12_SCHOOL") @map("academic_mode") @db.VarChar(30)
+  defaultLocale   String         @default("en") @map("default_locale") @db.VarChar(5)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  subscriptions   Subscription[]
+
+  @@map("customer_accounts")
+}
+
+model Subscription {
+  id               String             @id @default(uuid()) @db.Uuid
+  customerId       String             @map("customer_id") @db.Uuid
+  planId           String             @map("plan_id") @db.Uuid
+  tenantId         String?            @map("tenant_id") @db.Uuid
+  status           SubscriptionStatus @default(PENDING_PAYMENT)
+  billingCycle     BillingCycle       @default(MONTHLY) @map("billing_cycle")
+  trialEndsAt      DateTime?          @map("trial_ends_at")
+  currentPeriodEnd DateTime?          @map("current_period_end")
+  acceptedTermsAt  DateTime           @map("accepted_terms_at")
+  portalUrl        String?            @map("portal_url") @db.VarChar(255)
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  customer        CustomerAccount  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  plan            Plan             @relation(fields: [planId], references: [id])
+  payments        BillingPayment[]
+  provisioningJob ProvisioningJob?
+
+  @@map("subscriptions")
+}
+
+model BillingPayment {
+  id              String               @id @default(uuid()) @db.Uuid
+  subscriptionId  String               @map("subscription_id") @db.Uuid
+  referenceNo     String               @unique @map("reference_no") @db.VarChar(40)
+  method          PaymentMethod
+  amountPaisa     Int                  @map("amount_paisa")
+  status          BillingPaymentStatus @default(PENDING)
+  gatewayTxnId    String?              @unique @map("gateway_txn_id") @db.VarChar(120)
+  challanProofUrl String?              @map("challan_proof_url") @db.VarChar(255)
+  challanRefNo    String?              @map("challan_ref_no") @db.VarChar(80)
+  verifiedAt      DateTime?            @map("verified_at")
+  createdAt       DateTime             @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@map("billing_payments")
+}
+
+model ProvisioningJob {
+  id             String             @id @default(uuid()) @db.Uuid
+  subscriptionId String             @unique @map("subscription_id") @db.Uuid
+  idempotencyKey String             @unique @map("idempotency_key") @db.VarChar(100)
+  status         ProvisioningStatus @default(PENDING)
+  attempts       Int                @default(0)
+  lastError      String?            @map("last_error")
+  nextRetryAt    DateTime?          @map("next_retry_at")
+  tenantId       String?            @map("tenant_id") @db.Uuid
+  portalUrl      String?            @map("portal_url") @db.VarChar(255)
+  completedAt    DateTime?          @map("completed_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@map("provisioning_jobs")
+}
+
+model DemoLead {
+  id          String   @id @default(uuid()) @db.Uuid
+  schoolName  String   @map("school_name") @db.VarChar(140)
+  contactName String   @map("contact_name") @db.VarChar(120)
+  phone       String   @db.VarChar(30)
+  email       String   @db.VarChar(180)
+  message     String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("demo_leads")
+}
+
+model BillingAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorType   String   @map("actor_type") @db.VarChar(40)
+  actorId     String?  @map("actor_id") @db.VarChar(80)
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(60)
+  entityId    String?  @map("entity_id") @db.VarChar(80)
+  payloadJson Json     @default("{}") @map("payload_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("billing_audit_logs")
+}
