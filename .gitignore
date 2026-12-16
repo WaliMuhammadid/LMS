@@ -15,6 +15,7 @@ out/
 .env
 .env.*
 !.env.example
+apps/billing-api/src/generated/
 
 # Logs & test outputs
 logs/

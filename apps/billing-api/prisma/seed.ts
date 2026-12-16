@@ -1,6 +1,13 @@
+import crypto from 'node:crypto';
 import { PrismaClient } from '../src/generated/billing-client';
 
 const prisma = new PrismaClient();
+
+function hashAdminPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
 
 async function main() {
   const plans = [
@@ -100,6 +107,18 @@ async function main() {
         iban: 'PK36MEZN0002140105928371',
         branchCode: '0214',
       },
+    },
+  });
+
+  await prisma.superAdminUser.upsert({
+    where: { email: 'superadmin@ilmcloud.pk' },
+    update: {},
+    create: {
+      email: 'superadmin@ilmcloud.pk',
+      fullName: 'IlmCloud Super Admin',
+      passwordHash: hashAdminPassword(process.env.SEED_SUPERADMIN_PASSWORD ?? 'Admin#2026!ChangeMe'),
+      totpSecret: 'JBSWY3DPEHPK3PXP',
+      isActive: true,
     },
   });
 }

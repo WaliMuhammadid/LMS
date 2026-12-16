@@ -34,6 +34,7 @@ export const challanProofSchema = z.object({
   paymentId: z.string().uuid(),
   challanRefNo: z.string().trim().min(3).max(80),
   challanProofUrl: z.string().trim().min(5).max(255),
+  paidAmountPaisa: z.number().int().positive().optional(),
 });
 
 export const paymentWebhookSchema = z.object({
@@ -146,6 +147,8 @@ export class BillingService {
         planId: plan.id,
         status: dto.startTrial ? 'TRIALING' : 'PENDING_PAYMENT',
         billingCycle: dto.billingCycle,
+        lockedPricePaisa:
+          dto.billingCycle === 'ANNUAL' ? plan.annualPricePaisa : plan.monthlyPricePaisa,
         trialEndsAt,
         acceptedTermsAt: now,
       },
@@ -213,6 +216,7 @@ export class BillingService {
         status: 'PENDING_VERIFICATION',
         challanRefNo: dto.challanRefNo,
         challanProofUrl: dto.challanProofUrl,
+        ...(dto.paidAmountPaisa !== undefined ? { paidAmountPaisa: dto.paidAmountPaisa } : {}),
       },
     });
 

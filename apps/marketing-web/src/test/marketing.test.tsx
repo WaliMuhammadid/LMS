@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SiteProvider } from '@/lib/site-context';
 import LandingPage from '@/app/page';
 import PrivacyPolicyPage from '@/app/legal/privacy/page';
+import SuperAdminChallansPage from '@/app/admin/challans/page';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -35,5 +36,20 @@ describe('Marketing Website Part 7A UI & Compliance', () => {
     );
 
     expect(screen.getByText('Draft — review with a lawyer before launch.')).toBeTruthy();
+  });
+
+  it('disables Approve on challan verification when paid amount does not match expected amount', () => {
+    render(
+      <SiteProvider>
+        <SuperAdminChallansPage />
+      </SiteProvider>,
+    );
+
+    const approveButtons = screen.getAllByRole('button', { name: 'Approve & Provision' });
+    expect((approveButtons[0] as HTMLButtonElement).disabled).toBe(false);
+    expect((approveButtons[1] as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.getByText(/Amount mismatch: Paid amount does not match expected invoice amount/i),
+    ).toBeTruthy();
   });
 });

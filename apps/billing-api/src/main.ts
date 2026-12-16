@@ -8,6 +8,19 @@ import {
   signupSchema,
 } from './billing.service';
 import { PrismaClient } from './generated/billing-client';
+import {
+  PortalAdminService,
+  customerChangePlanSchema,
+  customerOtpRequestSchema,
+  customerOtpVerifySchema,
+  lmsUsageWebhookSchema,
+  superAdminChallanReviewSchema,
+  superAdminLifecycleSchema,
+  superAdminLoginSchema,
+  superAdminPlanUpdateSchema,
+  superAdminVerify2faSchema,
+  verifyBillingToken,
+} from './portal-admin.service';
 
 const app = express();
 app.use(helmet());
@@ -21,6 +34,25 @@ app.use(
 
 const prisma = new PrismaClient();
 const billing = new BillingService(prisma);
+const portalAdmin = new PortalAdminService(prisma, billing);
+
+function getBearerCustomer(req: express.Request): { customerId: string; email: string } | null {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) return null;
+  const parsed = verifyBillingToken<{ kind: string; customerId: string; email: string; exp: number }>(
+    auth.slice(7),
+  );
+  return parsed?.kind === 'CUSTOMER' ? parsed : null;
+}
+
+function getBearerSuperAdmin(req: express.Request): { adminId: string; email: string } | null {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) return null;
+  const parsed = verifyBillingToken<{ kind: string; adminId: string; email: string; exp: number }>(
+    auth.slice(7),
+  );
+  return parsed?.kind === 'SUPER_ADMIN' ? parsed : null;
+}
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'billing-api' });
@@ -115,6 +147,279 @@ app.get('/api/v1/checkout/:subscriptionId/status', async (req, res) => {
     res.json({ success: true, data });
   } catch {
     res.status(404).json({ success: false, code: 'SUBSCRIPTION_NOT_FOUND' });
+  }
+});
+
+// =============================================================================
+// MILESTONE 8: LMS Usage Webhook, Customer Billing Portal, Super-Admin Console
+// =============================================================================
+
+app.post('/api/v1/webhooks/lms-usage', async (req, res) => {
+  const parsed = lmsUsageWebhookSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  const rawBody = (req as express.Request & { rawBody?: string }).rawBody ?? JSON.stringify(req.body);
+  try {
+    const data = await portalAdmin.ingestLmsUsageWebhook({
+      rawBody,
+      timestamp: String(req.headers['x-timestamp'] ?? ''),
+      signature: String(req.headers['x-signature'] ?? ''),
+      payload: parsed.data,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'WEBHOOK_FAILED';
+    res.status(code === 'INVALID_WEBHOOK_SIGNATURE' ? 401 : 400).json({ success: false, code });
+  }
+});
+
+app.post('/api/v1/portal/auth/request-otp', async (req, res) => {
+  const parsed = customerOtpRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.requestCustomerOtp(parsed.data.email);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'OTP_REQUEST_FAILED';
+    res.status(code === 'OTP_RATE_LIMIT_EXCEEDED' ? 429 : 400).json({ success: false, code });
+  }
+});
+
+app.post('/api/v1/portal/auth/verify-otp', async (req, res) => {
+  const parsed = customerOtpVerifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.verifyCustomerOtp(parsed.data.email, parsed.data.otpCode);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'OTP_VERIFY_FAILED';
+    res.status(401).json({ success: false, code });
+  }
+});
+
+app.get('/api/v1/portal/subscription', async (req, res) => {
+  const caller = getBearerCustomer(req);
+  if (!caller) {
+    res.status(401).json({ success: false, code: 'UNAUTHORIZED' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.getCustomerPortalOverview(caller.customerId);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'NOT_FOUND';
+    res.status(404).json({ success: false, code });
+  }
+});
+
+app.get('/api/v1/portal/invoices/:paymentId', async (req, res) => {
+  const caller = getBearerCustomer(req);
+  if (!caller) {
+    res.status(401).json({ success: false, code: 'UNAUTHORIZED' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.getCustomerInvoiceById(caller.customerId, req.params.paymentId);
+    res.json({ success: true, data });
+  } catch {
+    res.status(403).json({ success: false, code: 'CUSTOMER_ACCESS_DENIED' });
+  }
+});
+
+app.post('/api/v1/portal/subscriptions/:id/change-plan', async (req, res) => {
+  const caller = getBearerCustomer(req);
+  if (!caller) {
+    res.status(401).json({ success: false, code: 'UNAUTHORIZED' });
+    return;
+  }
+  const parsed = customerChangePlanSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.customerChangePlan(caller.customerId, req.params.id, parsed.data);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'PLAN_CHANGE_FAILED';
+    res.status(code === 'CUSTOMER_ACCESS_DENIED' ? 403 : 400).json({ success: false, code });
+  }
+});
+
+app.post('/api/v1/portal/subscriptions/:id/cancel', async (req, res) => {
+  const caller = getBearerCustomer(req);
+  if (!caller) {
+    res.status(401).json({ success: false, code: 'UNAUTHORIZED' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.customerCancelSubscription(caller.customerId, req.params.id);
+    res.json({ success: true, data });
+  } catch {
+    res.status(403).json({ success: false, code: 'CUSTOMER_ACCESS_DENIED' });
+  }
+});
+
+app.post('/api/v1/portal/subscriptions/:id/reactivate', async (req, res) => {
+  const caller = getBearerCustomer(req);
+  if (!caller) {
+    res.status(401).json({ success: false, code: 'UNAUTHORIZED' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.customerReactivateSubscription(caller.customerId, req.params.id);
+    res.json({ success: true, data });
+  } catch {
+    res.status(403).json({ success: false, code: 'CUSTOMER_ACCESS_DENIED' });
+  }
+});
+
+app.post('/api/v1/super-admin/auth/login', async (req, res) => {
+  const parsed = superAdminLoginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.superAdminLogin(parsed.data.email, parsed.data.password);
+    res.json({ success: true, data });
+  } catch {
+    res.status(401).json({ success: false, code: 'INVALID_ADMIN_CREDENTIALS' });
+  }
+});
+
+app.post('/api/v1/super-admin/auth/verify-2fa', async (req, res) => {
+  const parsed = superAdminVerify2faSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.superAdminVerify2fa(
+      parsed.data.challengeToken,
+      parsed.data.totpCode,
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'INVALID_TOTP_CODE';
+    res.status(401).json({ success: false, code });
+  }
+});
+
+app.get('/api/v1/super-admin/overview', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  const data = await portalAdmin.getSuperAdminOverview();
+  res.json({ success: true, data });
+});
+
+app.get('/api/v1/super-admin/customers', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  const data = await portalAdmin.listAdminCustomers();
+  res.json({ success: true, data });
+});
+
+app.get('/api/v1/super-admin/challans', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  const data = await portalAdmin.listPendingChallans();
+  res.json({ success: true, data });
+});
+
+app.post('/api/v1/super-admin/challans/:paymentId/review', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  const parsed = superAdminChallanReviewSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.reviewChallan(admin.adminId, req.params.paymentId, parsed.data);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'CHALLAN_REVIEW_FAILED';
+    res.status(400).json({ success: false, code });
+  }
+});
+
+app.post('/api/v1/super-admin/subscriptions/:id/lifecycle', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  const parsed = superAdminLifecycleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.updateSubscriptionLifecycle(
+      admin.adminId,
+      req.params.id,
+      parsed.data,
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'LIFECYCLE_FAILED';
+    res.status(400).json({ success: false, code });
+  }
+});
+
+app.patch('/api/v1/super-admin/plans/:code', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  const parsed = superAdminPlanUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const data = await portalAdmin.updatePlan(admin.adminId, req.params.code, parsed.data);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'PLAN_UPDATE_FAILED';
+    res.status(400).json({ success: false, code });
+  }
+});
+
+app.post('/api/v1/super-admin/provisioning/:subscriptionId/retry', async (req, res) => {
+  const admin = getBearerSuperAdmin(req);
+  if (!admin) {
+    res.status(401).json({ success: false, code: 'SUPER_ADMIN_2FA_REQUIRED' });
+    return;
+  }
+  try {
+    const data = await billing.provisionTenantForSubscription(req.params.subscriptionId);
+    res.json({ success: true, data });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'RETRY_FAILED';
+    res.status(400).json({ success: false, code });
   }
 });
 

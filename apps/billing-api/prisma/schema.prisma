@@ -92,18 +92,22 @@ model CustomerAccount {
 }
 
 model Subscription {
-  id               String             @id @default(uuid()) @db.Uuid
-  customerId       String             @map("customer_id") @db.Uuid
-  planId           String             @map("plan_id") @db.Uuid
-  tenantId         String?            @map("tenant_id") @db.Uuid
-  status           SubscriptionStatus @default(PENDING_PAYMENT)
-  billingCycle     BillingCycle       @default(MONTHLY) @map("billing_cycle")
-  trialEndsAt      DateTime?          @map("trial_ends_at")
-  currentPeriodEnd DateTime?          @map("current_period_end")
-  acceptedTermsAt  DateTime           @map("accepted_terms_at")
-  portalUrl        String?            @map("portal_url") @db.VarChar(255)
-  createdAt        DateTime           @default(now()) @map("created_at")
-  updatedAt        DateTime           @updatedAt @map("updated_at")
+  id                  String             @id @default(uuid()) @db.Uuid
+  customerId          String             @map("customer_id") @db.Uuid
+  planId              String             @map("plan_id") @db.Uuid
+  tenantId            String?            @map("tenant_id") @db.Uuid
+  status              SubscriptionStatus @default(PENDING_PAYMENT)
+  billingCycle        BillingCycle       @default(MONTHLY) @map("billing_cycle")
+  lockedPricePaisa    Int?               @map("locked_price_paisa")
+  cancelAtPeriodEnd   Boolean            @default(false) @map("cancel_at_period_end")
+  trialEndsAt         DateTime?          @map("trial_ends_at")
+  graceEndsAt         DateTime?          @map("grace_ends_at")
+  dataRetentionEndsAt DateTime?          @map("data_retention_ends_at")
+  currentPeriodEnd    DateTime?          @map("current_period_end")
+  acceptedTermsAt     DateTime           @map("accepted_terms_at")
+  portalUrl           String?            @map("portal_url") @db.VarChar(255)
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
 
   customer        CustomerAccount  @relation(fields: [customerId], references: [id], onDelete: Cascade)
   plan            Plan             @relation(fields: [planId], references: [id])
@@ -114,17 +118,20 @@ model Subscription {
 }
 
 model BillingPayment {
-  id              String               @id @default(uuid()) @db.Uuid
-  subscriptionId  String               @map("subscription_id") @db.Uuid
-  referenceNo     String               @unique @map("reference_no") @db.VarChar(40)
-  method          PaymentMethod
-  amountPaisa     Int                  @map("amount_paisa")
-  status          BillingPaymentStatus @default(PENDING)
-  gatewayTxnId    String?              @unique @map("gateway_txn_id") @db.VarChar(120)
-  challanProofUrl String?              @map("challan_proof_url") @db.VarChar(255)
-  challanRefNo    String?              @map("challan_ref_no") @db.VarChar(80)
-  verifiedAt      DateTime?            @map("verified_at")
-  createdAt       DateTime             @default(now()) @map("created_at")
+  id                String               @id @default(uuid()) @db.Uuid
+  subscriptionId    String               @map("subscription_id") @db.Uuid
+  referenceNo       String               @unique @map("reference_no") @db.VarChar(40)
+  method            PaymentMethod
+  amountPaisa       Int                  @map("amount_paisa")
+  paidAmountPaisa   Int?                 @map("paid_amount_paisa")
+  status            BillingPaymentStatus @default(PENDING)
+  gatewayTxnId      String?              @unique @map("gateway_txn_id") @db.VarChar(120)
+  challanProofUrl   String?              @map("challan_proof_url") @db.VarChar(255)
+  challanRefNo      String?              @map("challan_ref_no") @db.VarChar(80)
+  reviewedByAdminId String?              @map("reviewed_by_admin_id") @db.Uuid
+  reviewReason      String?              @map("review_reason")
+  verifiedAt        DateTime?            @map("verified_at")
+  createdAt         DateTime             @default(now()) @map("created_at")
 
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
@@ -172,4 +179,42 @@ model BillingAuditLog {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("billing_audit_logs")
+}
+
+model BillingOtpChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String    @db.VarChar(180)
+  otpHash    String    @map("otp_hash") @db.VarChar(128)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([email, createdAt(sort: Desc)])
+  @@map("billing_otp_challenges")
+}
+
+model SuperAdminUser {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(180)
+  fullName     String   @map("full_name") @db.VarChar(120)
+  passwordHash String   @map("password_hash")
+  totpSecret   String   @map("totp_secret") @db.VarChar(80)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("super_admin_users")
+}
+
+model TenantUsageSnapshot {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @unique @map("tenant_id") @db.Uuid
+  subscriptionId      String   @map("subscription_id") @db.Uuid
+  studentsCount       Int      @map("students_count")
+  teachersCount       Int      @map("teachers_count")
+  storageBytes        BigInt   @map("storage_bytes")
+  enabledModules      Json     @default("[]") @map("enabled_modules")
+  optionalModuleUsage Json     @default("{}") @map("optional_module_usage")
+  reportedAt          DateTime @default(now()) @map("reported_at")
+
+  @@map("tenant_usage_snapshots")
 }
