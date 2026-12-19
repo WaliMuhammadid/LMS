@@ -16,6 +16,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
+    if (status >= 500) {
+      console.error('[HttpExceptionFilter 500]', exception);
+    }
+
     const rawBody = exception instanceof HttpException ? exception.getResponse() : null;
     let code = 'INTERNAL_ERROR';
     let message = 'An unexpected error occurred.';

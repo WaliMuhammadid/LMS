@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { SettingsTabs } from '@/components/shell/SettingsTabs';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useI18n } from '@/lib/i18n-context';
@@ -21,20 +21,7 @@ export default function SettingsBrandingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <Link href="/settings/branding" className="px-3 py-2 rounded-lg bg-primary/10 text-primary text-sm font-medium">
-          {dict.settings.brandingTitle}
-        </Link>
-        <Link href="/settings/roles" className="px-3 py-2 rounded-lg text-muted hover:text-ink text-sm font-medium">
-          {dict.settings.rolesTitle}
-        </Link>
-        <Link href="/settings/audit-logs" className="px-3 py-2 rounded-lg text-muted hover:text-ink text-sm font-medium">
-          {dict.settings.auditTitle}
-        </Link>
-        <Link href="/settings/bulk-import" className="px-3 py-2 rounded-lg text-muted hover:text-ink text-sm font-medium">
-          {dict.settings.bulkImportTitle}
-        </Link>
-      </div>
+      <SettingsTabs />
 
       <form onSubmit={handleSave} className="max-w-xl rounded-xl border border-border bg-surface p-6 space-y-5">
         <h1 className="text-lg font-semibold text-ink">{dict.settings.brandingTitle}</h1>

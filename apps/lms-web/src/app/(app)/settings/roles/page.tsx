@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { SYSTEM_ROLES } from '@lms/shared';
+import { SettingsTabs } from '@/components/shell/SettingsTabs';
 import { Badge } from '@/components/ui/Badge';
 import { useI18n } from '@/lib/i18n-context';
 
@@ -11,20 +11,7 @@ export default function SettingsRolesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <Link href="/settings/branding" className="px-3 py-2 rounded-lg text-muted hover:text-ink text-sm font-medium">
-          {dict.settings.brandingTitle}
-        </Link>
-        <Link href="/settings/roles" className="px-3 py-2 rounded-lg bg-primary/10 text-primary text-sm font-medium">
-          {dict.settings.rolesTitle}
-        </Link>
-        <Link href="/settings/audit-logs" className="px-3 py-2 rounded-lg text-muted hover:text-ink text-sm font-medium">
-          {dict.settings.auditTitle}
-        </Link>
-        <Link href="/settings/bulk-import" className="px-3 py-2 rounded-lg text-muted hover:text-ink text-sm font-medium">
-          {dict.settings.bulkImportTitle}
-        </Link>
-      </div>
+      <SettingsTabs />
 
       <div className="rounded-xl border border-border bg-surface overflow-hidden">
         <div className="px-5 py-4 border-b border-border">
