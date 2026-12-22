@@ -23,7 +23,7 @@ export function AppShell({
   const currentYear = new Date().getFullYear();
 
   return (
-    <div className="min-h-screen flex bg-canvas text-ink">
+    <div className="min-h-screen flex bg-canvas text-ink overflow-x-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-white"

@@ -1,22 +1,69 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Search, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
-import { DEMO_STUDENTS } from '@/data/demo-milestone2';
+import { apiRequest } from '@/lib/api-client';
 import { useI18n } from '@/lib/i18n-context';
+
+interface StudentRow {
+  id: string;
+  admissionNo: string;
+  fullName: string;
+  fullNameUr: string;
+  campus: string;
+  classSection: string;
+  guardianName: string;
+  guardianPhone: string;
+  status: string;
+}
 
 export default function StudentsDirectoryPage() {
   const { dict, format, locale } = useI18n();
+  const [students, setStudents] = useState<StudentRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [campusFilter, setCampusFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await apiRequest<{
+          items?: Array<{
+            id: string;
+            admissionNo: string;
+            fullName: string;
+            admissionStatus: string;
+            campus?: { name: string } | null;
+          }>;
+        }>('/api/v1/students?limit=100');
+        if (res.success && Array.isArray(res.data?.items)) {
+          setStudents(
+            res.data.items.map((s) => ({
+              id: s.id,
+              admissionNo: s.admissionNo,
+              fullName: s.fullName,
+              fullNameUr: s.fullName,
+              campus: s.campus?.name ?? 'Main Campus',
+              classSection: '—',
+              guardianName: '—',
+              guardianPhone: '—',
+              status: s.admissionStatus,
+            })),
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
   const filtered = useMemo(
     () =>
-      DEMO_STUDENTS.filter((s) => {
+      students.filter((s) => {
         const matchesSearch =
           !search ||
           s.fullName.toLowerCase().includes(search.toLowerCase()) ||
@@ -26,7 +73,7 @@ export default function StudentsDirectoryPage() {
         const matchesStatus = statusFilter === 'ALL' || s.status === statusFilter;
         return matchesSearch && matchesCampus && matchesStatus;
       }),
-    [search, campusFilter, statusFilter],
+    [students, search, campusFilter, statusFilter],
   );
 
   const toggleSelect = (id: string) => {
@@ -42,7 +89,7 @@ export default function StudentsDirectoryPage() {
           </p>
           <div className="mt-1 flex items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight text-ink">{dict.sis.directoryTitle}</h1>
-            <Badge tone="primary">{format(dict.sis.activeCount, { count: 864 })}</Badge>
+            <Badge tone="primary">{format(dict.sis.activeCount, { count: students.length })}</Badge>
           </div>
         </div>
 
@@ -121,45 +168,53 @@ export default function StudentsDirectoryPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {filtered.map((student) => (
-              <tr key={student.id} className="hover:bg-subtle/40">
-                <td className="px-4 py-3.5">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${student.fullName}`}
-                    checked={selectedIds.includes(student.id)}
-                    onChange={() => toggleSelect(student.id)}
-                    className="h-4 w-4 rounded border-border"
-                  />
-                </td>
-                <td className="px-4 py-3.5 font-mono text-xs text-muted">{student.admissionNo}</td>
-                <td className="px-4 py-3.5 font-medium text-ink">
-                  {locale === 'ur' ? student.fullNameUr : student.fullName}
-                </td>
-                <td className="px-4 py-3.5 text-muted">{student.classSection}</td>
-                <td className="px-4 py-3.5 text-muted">
-                  {student.guardianName} • <span dir="ltr">{student.guardianPhone}</span>
-                </td>
-                <td className="px-4 py-3.5">
-                  <Badge
-                    tone={
-                      student.status === 'Active'
-                        ? 'success'
-                        : student.status === 'Promoted'
-                          ? 'primary'
-                          : 'danger'
-                    }
-                  >
-                    {student.status}
-                  </Badge>
-                </td>
-                <td className="px-4 py-3.5 text-end">
-                  <Link href={`/students/${student.id}`} className="text-xs font-medium text-primary hover:underline">
-                    {dict.sis.viewProfile}
-                  </Link>
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted">
+                  {loading ? 'Loading students...' : 'No students found in database.'}
                 </td>
               </tr>
-            ))}
+            ) : (
+              filtered.map((student) => (
+                <tr key={student.id} className="hover:bg-subtle/40">
+                  <td className="px-4 py-3.5">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${student.fullName}`}
+                      checked={selectedIds.includes(student.id)}
+                      onChange={() => toggleSelect(student.id)}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                  </td>
+                  <td className="px-4 py-3.5 font-mono text-xs text-muted">{student.admissionNo}</td>
+                  <td className="px-4 py-3.5 font-medium text-ink">
+                    {locale === 'ur' ? student.fullNameUr : student.fullName}
+                  </td>
+                  <td className="px-4 py-3.5 text-muted">{student.classSection}</td>
+                  <td className="px-4 py-3.5 text-muted">
+                    {student.guardianName} • <span dir="ltr">{student.guardianPhone}</span>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <Badge
+                      tone={
+                        student.status === 'Active' || student.status === 'ADMITTED'
+                          ? 'success'
+                          : student.status === 'Promoted'
+                            ? 'primary'
+                            : 'danger'
+                      }
+                    >
+                      {student.status}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3.5 text-end">
+                    <Link href={`/students/${student.id}`} className="text-xs font-medium text-primary hover:underline">
+                      {dict.sis.viewProfile}
+                    </Link>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

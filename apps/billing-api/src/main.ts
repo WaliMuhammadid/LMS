@@ -25,8 +25,35 @@ import {
 
 const app = express();
 app.use(helmet());
+
+const billingBuckets = new Map<string, { count: number; resetAt: number }>();
+app.use((req, res, next) => {
+  if (req.path === '/health') return next();
+  const ip =
+    (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+    req.ip ||
+    'unknown';
+  const isSensitive =
+    req.path.includes('/auth/') || req.path === '/api/v1/signup' || req.path === '/api/v1/demo-leads';
+  const limit = isSensitive ? 20 : 120;
+  const key = `${isSensitive ? 'auth' : 'api'}:${ip}`;
+  const now = Date.now();
+  const cur = billingBuckets.get(key);
+  const count = !cur || cur.resetAt <= now ? 1 : cur.count + 1;
+  billingBuckets.set(key, { count, resetAt: !cur || cur.resetAt <= now ? now + 60_000 : cur.resetAt });
+  res.setHeader('X-RateLimit-Limit', String(limit));
+  res.setHeader('X-RateLimit-Remaining', String(Math.max(0, limit - count)));
+  if (count > limit) {
+    res.setHeader('Retry-After', '60');
+    res.status(429).json({ success: false, code: 'RATE_LIMIT_EXCEEDED' });
+    return;
+  }
+  next();
+});
+
 app.use(
   express.json({
+    limit: '1mb',
     verify: (req, _res, buf) => {
       (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
     },

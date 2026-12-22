@@ -4,6 +4,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { EntitlementGuard } from './common/guards/entitlement.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
+import { RateLimitMiddleware } from './common/middleware/rate-limit.middleware';
 import { TenantResolverMiddleware } from './common/middleware/tenant-resolver.middleware';
 import { AuditController } from './modules/audit/audit.controller';
 import { AuditService } from './modules/audit/audit.service';
@@ -126,6 +127,6 @@ import { RedisService } from './redis/redis.service';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(TenantResolverMiddleware).forRoutes('*');
+    consumer.apply(RateLimitMiddleware, TenantResolverMiddleware).forRoutes('*');
   }
 }

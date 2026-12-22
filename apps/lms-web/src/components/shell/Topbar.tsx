@@ -45,7 +45,7 @@ export function Topbar({
           <Menu className="h-5 w-5" />
         </button>
 
-        <div className="relative flex-1">
+        <div className="relative flex-1 hidden sm:block">
           <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
           <input
             type="search"
@@ -62,6 +62,7 @@ export function Topbar({
 
         <button
           type="button"
+          onClick={() => router.push('/communication/notifications')}
           aria-label={dict.topbar.notifications}
           className="relative inline-flex items-center justify-center rounded-lg border border-border bg-surface min-w-[40px] min-h-[40px] text-muted hover:text-ink hover:bg-subtle"
         >

@@ -21,8 +21,15 @@ async function bootstrap() {
   );
   app.use(cookieParser());
   app.use(helmet());
+  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: true,
+    origin:
+      process.env.NODE_ENV === 'production' && allowedOrigins.length > 0
+        ? allowedOrigins
+        : true,
     credentials: true,
   });
 
